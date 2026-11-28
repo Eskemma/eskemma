@@ -30,7 +30,7 @@
 
 import type { M1Datos } from "@/types/moddulo.types";
 import type { DetalleEvento, EstadoArtefacto } from "@/lib/versionado/tipos";
-import { decidirContenido, estimarBytes } from "@/lib/versionado/tamano";
+import { contenidoCabeEnCopia } from "@/lib/moddulo/borradorCopia";
 
 export const AMBITO_F2 = "moddulo";
 export const FASE_F2 = "exploracion";
@@ -234,7 +234,8 @@ export function estadoF2Motores(exp: ExploracionCruda | undefined): EstadoArtefa
 
 /** ¿La copia se guardaría con su contenido (≤ `LIMITE_CONTENIDO_BYTES`)? Si no, el núcleo guarda solo la huella: no restaurable. */
 export function copiaMotoresRestaurable(estado: EstadoArtefacto): boolean {
-  return decidirContenido(estimarBytes(estado.contenido)).guardarContenido;
+  // C4c-2a: the rule lives in `borradorCopia.ts` (client-safe) so the screen and the server share it.
+  return contenidoCabeEnCopia(estado.contenido);
 }
 
 /** Motores cuyo nombre puede aparecer en un `detalle` de evento (nunca texto libre). */

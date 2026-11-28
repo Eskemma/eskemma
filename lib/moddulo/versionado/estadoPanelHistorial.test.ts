@@ -20,7 +20,7 @@ import {
 
 const fila = (n: number, over: Partial<FilaHistorial> = {}): FilaHistorial => ({
   revisionN: n, eventoId: `e${n}`, en: "2026-11-10T15:00:00.000Z", quien: "Raúl", tipo: "ajuste_manual",
-  titulo: "Aprobó el análisis de la Fase 2", detalleTexto: null, artefactos: [], esVigente: false, derivaAntes: false,
+  titulo: "Aprobó el análisis de la Fase 2", detalleTexto: null, motivo: null, artefactos: [], esVigente: false, derivaAntes: false,
   posteriorALaLectura: false, recuperable: "completo", ...over,
 });
 const resp = (over: Partial<RespuestaHistorial> = {}): RespuestaHistorial => ({

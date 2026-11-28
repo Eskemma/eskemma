@@ -10,7 +10,7 @@ const art = (o: Partial<ArtefactoDeFila> = {}): ArtefactoDeFila => ({
   nombre: "f3Resultado:r1", etiqueta: "Resultado de investigación", versionId: "f3Resultado:r1__000002", vigente: false, recuperable: "completo", ...o,
 });
 const fila = (artefactos: ArtefactoDeFila[], o: Partial<FilaHistorial> = {}): FilaHistorial => ({
-  revisionN: 3, eventoId: "e", en: "2026-11-20T10:00:00.000Z", quien: "Raúl", tipo: "ajuste_manual", titulo: "t", detalleTexto: null, artefactos,
+  revisionN: 3, eventoId: "e", en: "2026-11-20T10:00:00.000Z", quien: "Raúl", tipo: "ajuste_manual", titulo: "t", detalleTexto: null, motivo: null, artefactos,
   esVigente: false, derivaAntes: false, posteriorALaLectura: false, recuperable: "completo", ...o,
 });
 

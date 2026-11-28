@@ -103,7 +103,7 @@ describe("lector: desconocido vs no conservada", () => {
 
 describe("panel: marca nueva para «desconocido» (sin botón)", () => {
   const fila = (recuperable: "completo" | "parcial" | "no" | "desconocido") => ({
-    revisionN: 1, eventoId: "e", en: null, quien: "x", tipo: "ajuste_manual", titulo: "t", detalleTexto: null, artefactos: [],
+    revisionN: 1, eventoId: "e", en: null, quien: "x", tipo: "ajuste_manual", titulo: "t", detalleTexto: null, motivo: null, artefactos: [],
     esVigente: false, derivaAntes: false, posteriorALaLectura: false, recuperable,
   });
   it("«No se pudo comprobar si esta versión se conserva.» y NO «ya no se conserva»", () => {

@@ -52,6 +52,8 @@ export type AccionGuardado =
   | "entregar_canal1"
   // C4b-1b: «volver a una versión anterior» de un resultado de F3 (resultados/volver).
   | "volver_a_version"
+  // C4c-2a: «volver a una versión anterior» del análisis de la Fase 2 (f2/m1/volver). Cableado PARALELO al de F3 (H-V100).
+  | "volver_a_version_f2"
   | "cambiar_asignacion"
   | "reconocer_sesgo"
   | "editar_exploracion"
@@ -108,6 +110,7 @@ export const GRUPO_ACCION = {
   aprobar_resultado: "simple",
   entregar_canal1: "simple",
   volver_a_version: "simple",
+  volver_a_version_f2: "simple",
   cambiar_asignacion: "simple",
   reconocer_sesgo: "simple",
   editar_exploracion: "simple",
@@ -272,6 +275,8 @@ function sujeto(accion: AccionGuardado, ctx: ContextoGuardado): string {
       return "la entrega a Moddulo F3";
     case "volver_a_version":
       return "la vuelta a la versión anterior";
+    case "volver_a_version_f2":
+      return "la vuelta a la versión anterior del análisis";
     case "cambiar_asignacion":
       return ctx.cambio ?? "el cambio de la asignación";
     case "reconocer_sesgo":
@@ -351,6 +356,8 @@ function consecuencia(accion: AccionGuardado): string {
       return "La entrega anterior no cambió; inténtalo de nuevo.";
     case "volver_a_version":
       return "El resultado sigue como estaba.";
+    case "volver_a_version_f2":
+      return "El análisis sigue como estaba.";
     case "cambiar_asignacion":
       return "La asignación queda como estaba; inténtalo de nuevo.";
     case "reconocer_sesgo":
@@ -587,6 +594,14 @@ const TEXTOS_SIMPLES: Record<
     permiso: "No tienes permiso para hacer este cambio.",
     especifico: () => null,
   },
+  // C4c-2a. Los textos de FALLO los arma `mensajeDeFalloVolverF2`; esta entrada solo completa la tabla del compilador.
+  volver_a_version_f2: {
+    hecho: "hecho",
+    verificar: "abre el historial y revisa antes de intentarlo de nuevo.",
+    noEncontrado: "No se encontró el proyecto o esa versión; puede que ya no se conserve. Recarga el historial.",
+    permiso: "No tienes permiso para hacer este cambio.",
+    especifico: () => null,
+  },
   cambiar_asignacion: {
     hecho: "registrado",
     verificar: "recarga la página para verificar el estado.",
@@ -707,8 +722,70 @@ function mensajeDeFalloVolver(resp: RespuestaGuardado): string {
   return `No se pudo registrar la vuelta a la versión anterior. ${motivo(resp)} ${consecuencia("volver_a_version")}`;
 }
 
+/**
+ * C4c-2a — textos EXACTOS de «volver a una versión anterior del análisis de la Fase 2» (la ruta `f2/m1/volver`). Mismo tono
+ * que `TEXTOS_VOLVER` de F3 y los mismos nombres del producto que el panel: «PESTEL, la app del Hub Centinela» y «flujo
+ * express de Moddulo». Solo se afirma «No se hizo ningún cambio» donde el servidor garantiza que no escribió (los 409 de
+ * decisión); un 404 nunca afirma que el proyecto o la versión siguen ahí (tras una red ambigua el primer intento pudo
+ * haber vuelto).
+ */
+export const TEXTOS_VOLVER_F2 = {
+  ambiguo:
+    "No se pudo CONFIRMAR que se haya vuelto a la versión anterior del análisis. Puede que sí; abre el historial y revisa antes de intentarlo de nuevo.",
+  sesion: "No se volvió a la versión anterior: tu sesión terminó. El análisis sigue como estaba.",
+  permiso: "No se volvió a la versión anterior: no tienes permiso para hacer este cambio. El análisis sigue como estaba.",
+  noEncontrado: "No se encontró el proyecto o esa versión; puede que ya no se conserve. Recarga el historial.",
+  huellaVencida: "Algo cambió mientras decidías. No se hizo nada: revisa el aviso actualizado y confirma de nuevo.",
+  versionNoRestaurable:
+    "Esa versión no se puede recuperar: corresponde a un momento en que el proyecto no tenía análisis, o se guardó incompleta. No se hizo ningún cambio.",
+  faseCerrada:
+    "La Fase 2 ya está cerrada y por ahora no se puede reabrir desde la pantalla, así que no se puede volver a una versión anterior del análisis. No se hizo ningún cambio.",
+  origenDistinto:
+    "Esa versión viene de otro análisis de PESTEL (la app del Hub Centinela) distinto al que tiene el proyecto ahora. Para volver a ella, vincula primero ese mismo análisis. No se hizo ningún cambio.",
+  sinOrigen:
+    "Esa versión viene de un análisis de PESTEL guardado antes de que el sistema registrara de dónde provenía, así que no se puede volver a ella con seguridad. Elige otra versión. No se hizo ningún cambio.",
+  pestelVsExpress:
+    "Esa versión viene de un análisis de PESTEL (la app del Hub Centinela) y el proyecto ahora tiene un análisis hecho con el flujo express de Moddulo. No se pueden mezclar. Para volver a ella, vincula de nuevo ese mismo análisis de PESTEL. No se hizo ningún cambio.",
+  expressVsPestel:
+    "Esa versión viene del flujo express de Moddulo y el proyecto ahora está vinculado a un análisis de PESTEL (la app del Hub Centinela). Para volver a ella, desvincula primero ese análisis: al desvincular se descarta el borrador de motores (se guarda una copia en el historial, solo si el borrador cabe). No se hizo ningún cambio.",
+  sinVinculo:
+    "Esa versión viene de un análisis de PESTEL y el proyecto ya no está vinculado. Para volver a ella, vincula de nuevo ese mismo análisis. No se hizo ningún cambio.",
+  sinCambios: "Esa ya es la versión actual del análisis y no hay nada que deshacer. No se hizo ningún cambio.",
+  /** Defensivo: esta ruta no emite `reemplazo_bloqueado`; si algún día lo hace, trae su propio mensaje. */
+  bloqueado: "No se puede volver a esa versión ahora. No se hizo ningún cambio.",
+  copiaNoDisponible:
+    "La copia de los motores que ibas a recuperar ya no está disponible. No se hizo ningún cambio: vuelve a intentarlo y revisa el aviso.",
+} as const;
+
+/** Código del 409 de la ruta → texto. Un código desconocido NO está aquí: cae al genérico. */
+const TEXTO_409_VOLVER_F2: Record<string, string> = {
+  reemplazo_huella_vencida: TEXTOS_VOLVER_F2.huellaVencida,
+  version_no_restaurable: TEXTOS_VOLVER_F2.versionNoRestaurable,
+  fase_cerrada: TEXTOS_VOLVER_F2.faseCerrada,
+  origen_distinto: TEXTOS_VOLVER_F2.origenDistinto,
+  sin_origen: TEXTOS_VOLVER_F2.sinOrigen,
+  pestel_vs_express: TEXTOS_VOLVER_F2.pestelVsExpress,
+  express_vs_pestel: TEXTOS_VOLVER_F2.expressVsPestel,
+  sin_vinculo: TEXTOS_VOLVER_F2.sinVinculo,
+  sin_cambios: TEXTOS_VOLVER_F2.sinCambios,
+  copia_no_disponible: TEXTOS_VOLVER_F2.copiaNoDisponible,
+};
+
+function mensajeDeFalloVolverF2(resp: RespuestaGuardado): string {
+  if (resp.tipo === "error_red") return TEXTOS_VOLVER_F2.ambiguo;
+  if (resp.ok || resp.status >= 500 || resp.codigo === "reemplazo_escritura_incierta") return TEXTOS_VOLVER_F2.ambiguo;
+  if (resp.status === 401) return TEXTOS_VOLVER_F2.sesion;
+  if (resp.status === 403) return TEXTOS_VOLVER_F2.permiso;
+  if (resp.status === 404) return TEXTOS_VOLVER_F2.noEncontrado;
+  if (resp.status === 409 && resp.codigo && Object.prototype.hasOwnProperty.call(TEXTO_409_VOLVER_F2, resp.codigo)) {
+    return TEXTO_409_VOLVER_F2[resp.codigo];
+  }
+  return `No se pudo registrar la vuelta a la versión anterior del análisis. ${motivo(resp)} ${consecuencia("volver_a_version_f2")}`;
+}
+
 function mensajeDeFalloSimple(accion: AccionSimple, resp: RespuestaGuardado, ctx: ContextoGuardado): string {
   if (accion === "volver_a_version") return mensajeDeFalloVolver(resp);
+  if (accion === "volver_a_version_f2") return mensajeDeFalloVolverF2(resp);
   const t = TEXTOS_SIMPLES[accion];
   const que = sujeto(accion, ctx);
   if (resp.tipo === "error_red") {
@@ -978,7 +1055,7 @@ export const CODIGO_HISTORIAL_NO_CONFIRMADO = "historial_no_confirmado";
  * Null for any other action or code.
  */
 function textoHistorialNoConfirmadoM1(accion: AccionGuardado, resp: RespuestaGuardado): string | null {
-  if ((accion !== "aprobar_m1" && accion !== "reabrir_m1" && accion !== "desvincular_pestel" && accion !== "cerrar_fase" && accion !== "volver_a_version") || resp.tipo !== "respuesta") return null;
+  if ((accion !== "aprobar_m1" && accion !== "reabrir_m1" && accion !== "desvincular_pestel" && accion !== "cerrar_fase" && accion !== "volver_a_version" && accion !== "volver_a_version_f2") || resp.tipo !== "respuesta") return null;
   if (resp.codigo !== CODIGO_HISTORIAL_NO_CONFIRMADO) return null;
   const sigue =
     accion === "aprobar_m1"
@@ -989,6 +1066,8 @@ function textoHistorialNoConfirmadoM1(accion: AccionGuardado, resp: RespuestaGua
           ? "La fase sigue abierta"
           : accion === "volver_a_version"
             ? "El resultado sigue como estaba"
+            : accion === "volver_a_version_f2"
+              ? "El análisis sigue como estaba"
             : "El proyecto sigue vinculado";
   if (resp.status === 500) {
     return `No se pudo CONFIRMAR el registro del historial. ${sigue}. Si vuelve a pasar, no insistas: hay que revisarlo.`;
@@ -1176,7 +1255,8 @@ export type AccionConConfirmacion =
   | "reabrir_m1"
   | "generar_m1"
   // C4b-1b: «volver a una versión anterior» de un resultado (los mismos tres 409 de la familia (i), con huella).
-  | "volver_a_version";
+  | "volver_a_version"
+  | "volver_a_version_f2";
 
 export function decidirReemplazoAnalisis(
   resp: RespuestaGuardado,

@@ -190,6 +190,7 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
       tipo: typeof data.tipo === "string" ? data.tipo : "desconocido",
       titulo: tituloAccion({ tipo: data.tipo, motivo: data.motivo, artefactos: nombres }),
       detalleTexto: verDetalle ? detalleEnTexto(data.detalle) : null,
+      motivo: typeof data.motivo === "string" && data.motivo.length > 0 ? data.motivo : null,
       artefactos,
       esVigente: punteroN !== null && n === punteroN,
       derivaAntes: Array.isArray(data.artefactosConDeriva) && data.artefactosConDeriva.length > 0,

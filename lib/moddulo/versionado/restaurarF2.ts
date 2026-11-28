@@ -276,14 +276,8 @@ export const TEXTO_APROBACIONES_SIN_BORRADOR = "Las aprobaciones de los motores 
 export const TEXTO_REPORTE_F2 =
   "El Reporte F2 que ya finalizaste no cambia y puede quedar desfasado del análisis: no podrás cerrar la fase hasta que el reporte corresponda al análisis aprobado.";
 
-/**
- * Plantillas del éxito con copia (el cliente las pinta en C4c-2). `{fechaCopia}` lo formatea el cliente con la fecha ISO que
- * devuelve el servidor (`copiaMotores.paraFecha`); sin fecha (deriva, sin historial) se usa la variante sin ella.
- */
-export const TEXTO_EXITO_COPIA_CON_FECHA =
-  "Se guardó una copia de los motores. Para recuperarla, abre «Historial», elige la versión del análisis del {fechaCopia} y marca «Recuperar también los motores».";
-export const TEXTO_EXITO_COPIA_SIN_FECHA =
-  "Se guardó una copia de los motores. Para recuperarla, abre «Historial», elige la versión del análisis con la que se generaron y marca «Recuperar también los motores».";
+// Plantillas del éxito con copia: viven en `textosVolverF2.ts` (sin dependencias del servidor, las usa la pantalla).
+export { TEXTO_EXITO_COPIA_CON_FECHA, TEXTO_EXITO_COPIA_SIN_FECHA } from "@/lib/moddulo/versionado/textosVolverF2";
 
 export interface EntradaDetalleF2 {
   teniaAprobacion: boolean;

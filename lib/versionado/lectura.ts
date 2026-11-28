@@ -55,6 +55,12 @@ export interface FilaHistorial {
   tipo: string;
   titulo: string;
   detalleTexto: string | null;
+  /**
+   * C4c-2a — código interno del evento (`motivo`, p. ej. `desvinculacion`; NO es texto de pantalla), o null. Lo lee la
+   * interfaz de «Volver» para no ofrecer el botón en filas cuya versión el servidor nunca restaura (la «sin M1» que deja
+   * desvincular). Viene del evento YA leído: 0 lecturas extra.
+   */
+  motivo: string | null;
   artefactos: ArtefactoDeFila[];
   /** Es la revisión que apunta el puntero (la versión actual de la fase). */
   esVigente: boolean;
