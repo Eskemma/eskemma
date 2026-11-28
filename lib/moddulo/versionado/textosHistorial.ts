@@ -82,6 +82,8 @@ export function detalleEnTexto(detalle: unknown): string | null {
   // C4c-0a — la copia puntual del borrador (artefacto `f2Motores`). Con `copiaMotores:false` no se dice nada de copia:
   // el borrador era demasiado grande para guardarse completo y la frase «se guardó una copia» sería falsa.
   if (d.copiaMotores === true) frases.push("Se guardó una copia de los motores en el historial.");
+  // C4c-1 — «volver» a una versión del análisis de la Fase 2 con la casilla de copia.
+  if (d.motoresRecuperados === true) frases.push("Se recuperaron también los motores.");
   if (d.teniaAprobacion === true) frases.push("El análisis estaba aprobado.");
   if (d.reporteF2Conservado === true) frases.push("El reporte de la Fase 2 se conservó.");
   if (d.reporteSustituido === true) frases.push("El reporte guardado de la fase se reemplazó.");

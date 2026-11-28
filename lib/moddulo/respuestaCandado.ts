@@ -21,7 +21,7 @@ export type DecisionCandadoMinima = Pick<DecisionReemplazo, "motivoBloqueo" | "h
 export function respuestaCandado(
   accion: Exclude<AccionCandado, "continuar">,
   decision: DecisionCandadoMinima,
-  opciones: { lineas?: string[]; eliminados?: ResumenEliminados; nombre?: string } = {}
+  opciones: { lineas?: string[]; eliminados?: ResumenEliminados; nombre?: string; extra?: Record<string, unknown> } = {}
 ): NextResponse {
   if (accion === "bloqueado") {
     return NextResponse.json(
@@ -38,6 +38,8 @@ export function respuestaCandado(
       ...(opciones.eliminados ? { eliminados: opciones.eliminados } : {}),
       // C4b-1b (aditivo): nombre del resultado (su pregunta, recortada) para que la interfaz arme su frase; solo para quien ya tiene acceso.
       ...(opciones.nombre ? { nombre: opciones.nombre } : {}),
+      // C4c-1 (aditivo): campos propios de la fase (p. ej. la copia de motores candidata de «volver» de F2).
+      ...(opciones.extra ?? {}),
     },
     { status: 409 }
   );
