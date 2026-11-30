@@ -47,6 +47,9 @@ import {
   MAX_TEXTO_EDICION,
 } from "@/lib/moddulo/pantallaM1";
 import { useState, useEffect, useCallback, useRef } from "react";
+import { borradorCabeEnCopia } from "@/lib/moddulo/borradorCopia";
+import { crearControlRecarga, TEXTO_RECARGA_FALLIDA } from "@/lib/moddulo/controlRecarga";
+import { suscribirProyectoActualizado } from "@/lib/moddulo/eventosProyecto";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import ModduloChat from "@/app/moddulo/components/ModduloChat";
@@ -377,6 +380,190 @@ export default function ExploracionPage() {
     router.push(`/centinela/pestel/nuevo?${new URLSearchParams(params).toString()}`);
   }
 
+  // Aplica un GET del proyecto al estado de la página. `modo: "montaje"` es el cuerpo de siempre (movimiento puro del efecto de
+  // abajo, mismas llamadas en el mismo orden: lo fija una prueba contra el cuerpo de f23fc0d). `modo: "recarga"` (tras «Volver a
+  // esta versión» del panel «Historial», C4c-2b) limpia lo que el servidor borró, NO toca lo escrito en pantalla (formulario,
+  // nombre, color, landing, XPCTO) y descarta lo que llegue tarde (`vigente()`). La clasificación de cada `set*` está en
+  // `lib/moddulo/clasificacionAplicarProyecto.ts`. Se llama SIEMPRE por `aplicarProyectoRef.current` (cierre del último render).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function aplicarProyecto(data: any, modo: "montaje" | "recarga", vigente: () => boolean = () => true) {
+    if (!data?.project) return;
+    const p = data.project;
+    const montaje = modo === "montaje";
+    // [recarga-inicio] Solo tras «Volver a esta versión»: el servidor ya cambió o BORRÓ estas partes, así que se limpian
+    // antes de aplicar lo que haya (el cuerpo de abajo solo sabe asignar lo que existe, nunca borrar). Nada de esto corre
+    // al montar (clasificación en `lib/moddulo/clasificacionAplicarProyecto.ts`, con prueba que la exige completa).
+    if (!montaje) {
+      setDraftDVS(null);
+      setMotorAprobaciones({});
+      setMapaPESTEL(null);
+      setOrigenPestel(null);
+      setTerritorioStaleChanges([]);
+      setPestAnalysisId(null);
+      setPestProjectId(null);
+      setPestPendienteId(null);
+      setPendienteArchivado(false);
+      setPendienteHuerfano(false);
+      setPestCurrentStage(null);
+      setLastUnlinkedPestAnalysisId(null);
+      setPestlVia(null);
+      m1.descartarBorradores();
+    }
+    // [recarga-fin]
+    if (montaje) setProjectType(p.type ?? "electoral");
+    if (montaje) setProjectName(p.name ?? "");
+    if (montaje) setProjectColor(p.color ?? "#026988");
+    if (montaje && p.territorio) setProjectTerritory(p.territorio);
+
+    if (montaje && p.xpcto) setXpcto(p.xpcto);
+
+    const phaseData = p.phases?.exploracion?.data;
+    if (montaje && phaseData && Object.keys(phaseData).length > 0) {
+      const loaded = mergePhaseData(emptyExplorationForm(), phaseData);
+      setForm(loaded);
+      setEditForm(loaded);
+    }
+
+    const phaseStatus = p.phases?.exploracion?.status;
+    if (montaje && phaseStatus === "completed") setMode("completed");
+
+    const savedReport = p.phases?.exploracion?.reportText;
+    if (montaje && savedReport) setReportText(savedReport);
+
+    // Read mapaPESTEL first — needed to decide showReporte default
+    const savedLinkedSource = p.phases?.exploracion?.linkedSource;
+    const savedMapa = savedLinkedSource?.payload;
+    aplicarNotaOrigen(savedLinkedSource);
+
+    // Cargar DVS si existe
+    const savedDvs = p.phases?.exploracion?.dvs;
+    if (savedDvs) {
+      setDvs(savedDvs as DVSF2);
+      if (montaje) setShowLanding(false);
+      // If mapaPESTEL exists, Estado B is the default view (motors first).
+      // Without mapaPESTEL, auto-show DVSView (legacy flow).
+      if (montaje && !savedMapa) {
+        setShowReporte(true);
+      }
+    }
+
+    // Cargar draftDVS y motorAprobaciones (nuevo flujo de motores)
+    // Descartar draftDVS si M5 está vacío: estado inválido, forzar regeneración completa
+    const savedDraftDVS = p.phases?.exploracion?.draftDVS as Record<string, unknown> | undefined;
+    const draftHei = savedDraftDVS?.hei as Record<string, unknown> | undefined;
+    const draftM5Valid = !!(draftHei?.tensionCentral || draftHei?.contexto || (Array.isArray(savedDraftDVS?.pip) && (savedDraftDVS.pip as unknown[]).length > 0));
+    if (savedDraftDVS && draftM5Valid) {
+      setDraftDVS(savedDraftDVS as unknown as DVSF2);
+    }
+    // M1 review state (edits, approval, fingerprint): computed by the server.
+    m1.aplicarGet(data);
+    const savedMotorAprobaciones = p.phases?.exploracion?.motorAprobaciones;
+    if (savedMotorAprobaciones) setMotorAprobaciones(
+      savedMotorAprobaciones as { M2?: boolean; M3?: boolean; M4?: boolean; M5?: boolean }
+    );
+
+    if (savedMapa) setMapaPESTEL(savedMapa as MapaPESTEL);
+
+    // Detect F1→F2 staleness: compare XPCTO used at generation vs. current.
+    // Applies regardless of M1 origin (express or Centinela PESTEL) — both
+    // paths capture xpctoSnapshotAtGeneration since the snapshot/redirect fix.
+    // Vía el motor genérico de propagación (lib/moddulo/phasePropagation.ts).
+    setXpctoStaleChanges(diffsXpctoDeProyecto(p));
+
+    // Ronda 13 (26-08-18) — propagación de cambios de territorio,
+    // independiente del staleness de XPCTO de arriba. Solo evaluable
+    // para M1 Express (único que escribe territorioSnapshotAtGeneration
+    // — ver comentario en el useState).
+    if (p.territorio) {
+      const territorioSnapshotRaw = p.phases?.exploracion?.territorioSnapshotAtGeneration as string | undefined;
+      const territorioStale = detectarTerritorioStale(territorioSnapshotRaw, p.territorio, extraerTerritorioEscalar);
+      if (territorioStale.evaluable && territorioStale.cambio && territorioStale.anterior) {
+        setTerritorioStaleChanges(diffTerritorioEscalar(territorioStale.anterior, territorioStale.actual));
+      }
+    }
+
+    // Cargar referencia al proyecto PESTEL vinculado — kind "T22" es el
+    // único que representa un vínculo real de Centinela (express también
+    // puebla linkedSource, pero su sourceId es el propio proyecto Moddulo).
+    // T5: el estado del vínculo sale de un resolver puro (vinculado / pendiente / sin PESTEL).
+    const vinculoInicial = resolverVinculoPestel({ linkedSource: savedLinkedSource, backlinkId: null });
+    const savedPestProjectId = vinculoInicial.estado === "vinculado" ? vinculoInicial.pestProjectId ?? undefined : undefined;
+    const savedPestAnalysisId = savedLinkedSource?.sourceAnalysisId;
+    const savedLastUnlinked = p.phases?.exploracion?.lastUnlinkedLinkedSource?.sourceAnalysisId;
+    if (savedLastUnlinked) setLastUnlinkedPestAnalysisId(savedLastUnlinked as string);
+    if (savedPestAnalysisId) setPestAnalysisId(savedPestAnalysisId as string);
+    if (savedPestProjectId) {
+      setPestProjectId(savedPestProjectId as string);
+      setPestlVia("pestel");
+      // Happy path: fetch fresh currentStage — never use a cached value
+      setPestStageLoading(true);
+      // T4: la MISMA llamada trae además si el análisis importado sigue al día (`origen`); solo se pide con un
+      // análisis importado. Sin esos parámetros la ruta responde como siempre.
+      const verificarOrigenQs = savedPestAnalysisId ? `&moddulo_project_id=${projectId}&verificar=1` : "";
+      fetch(`/api/moddulo/f2/find-linked-pestel?pestel_project_id=${savedPestProjectId}${verificarOrigenQs}`)
+        .then((r) => r.ok ? r.json() : null)
+        .then((data: { found: boolean; currentStage?: number; origen?: ResultadoOrigen } | null) => {
+          if (!vigente()) return;
+          if (data?.found) setPestCurrentStage(data.currentStage ?? 3);
+          if (data?.origen) setOrigenPestel(data.origen);
+        })
+        .catch(() => { /* non-fatal — button falls back to /datos */ })
+        .finally(() => { if (vigente()) setPestStageLoading(false); });
+    } else if (vinculoInicial.estado === "pendiente") {
+      // T5: forma antigua del pendiente (T22 sin análisis: la ventana N6 o `createProject` sin análisis). El id sale
+      // del `linkedSource`; se pide la etapa y si el proyecto de Centinela sigue existiendo (found:false = ya no).
+      setPestPendienteId(vinculoInicial.pestPendienteId);
+      setPestlVia("pestel");
+      setPestStageLoading(true);
+      fetch(`/api/moddulo/f2/find-linked-pestel?pestel_project_id=${vinculoInicial.pestPendienteId}`)
+        .then((r) => r.ok ? r.json() : null)
+        .then((data: { found: boolean; currentStage?: number; archivado?: boolean } | null) => {
+          if (!vigente()) return;
+          if (data && !data.found) setPendienteHuerfano(true);
+          if (data?.found) { setPestCurrentStage(data.currentStage ?? 3); setPendienteArchivado(!!data.archivado); }
+        })
+        .catch(() => { /* non-fatal — sin etapa, el enlace va a /datos */ })
+        .finally(() => { if (vigente()) setPestStageLoading(false); });
+    } else if (savedPestAnalysisId) {
+      // Proyecto vinculado antes de que se guardara pestProjectId
+      setPestlVia("pestel");
+    } else {
+      // T5: sin análisis de Centinela importado (ningún vínculo, o un M1 express con o sin mapa): ¿hay un proyecto
+      // PESTEL en preparación? El pendiente vive solo en el back-link; esta consulta es de solo lectura.
+      if (savedMapa) setPestlVia("pestel");
+      setPestStageLoading(true);
+      fetch(`/api/moddulo/f2/find-linked-pestel?moddulo_project_id=${projectId}`)
+        .then((r) => r.ok ? r.json() : null)
+        .then((data: { found: boolean; sourceId?: string; currentStage?: number; archivado?: boolean } | null) => {
+          if (!vigente()) return;
+          if (data?.found && data.sourceId) {
+            const v = resolverVinculoPestel({ linkedSource: savedLinkedSource, backlinkId: data.sourceId });
+            setPestPendienteId(v.pestPendienteId);
+            setPestlVia("pestel");
+            setPestCurrentStage(data.currentStage ?? 3);
+            setPendienteArchivado(!!data.archivado);
+          }
+        })
+        .catch(() => { /* non-fatal */ })
+        .finally(() => { if (vigente()) setPestStageLoading(false); });
+    }
+
+    // A1 — Ocultar landing si ya inició la fase
+    if (montaje && (p.phases?.exploracion?.started || phaseStatus === "completed")) {
+      setShowLanding(false);
+    }
+
+    // Track F1 status for the F2 landing banner
+    const f1Status = p.phases?.proposito?.status as string | undefined;
+    if (montaje && f1Status) setPhaseStatusF1(f1Status);
+    // Tras «Volver»: la pantalla sale de la vista de edición/reporte igual que al reabrir el M1 (el M1 queda sin aprobar).
+    if (!montaje) alReabrirRef.current();
+  }
+  const aplicarProyectoRef = useRef(aplicarProyecto);
+  // Mismo patrón de la página para refs de «último render» (`alReabrirRef`, `refrescarM1Ref`): efecto sin dependencias, declarado
+  // ANTES del efecto de montaje para que este vea ya el cierre del primer render (React corre los efectos en orden de declaración).
+  useEffect(() => { aplicarProyectoRef.current = aplicarProyecto; });
+
   // Cargar proyecto al montar
   useEffect(() => {
     if (!projectId) return;
@@ -392,155 +579,35 @@ export default function ExploracionPage() {
         }
         return r.json();
       })
-      .then((data) => {
-        if (!data?.project) return;
-        const p = data.project;
-        setProjectType(p.type ?? "electoral");
-        setProjectName(p.name ?? "");
-        setProjectColor(p.color ?? "#026988");
-        if (p.territorio) setProjectTerritory(p.territorio);
-
-        if (p.xpcto) setXpcto(p.xpcto);
-
-        const phaseData = p.phases?.exploracion?.data;
-        if (phaseData && Object.keys(phaseData).length > 0) {
-          const loaded = mergePhaseData(emptyExplorationForm(), phaseData);
-          setForm(loaded);
-          setEditForm(loaded);
-        }
-
-        const phaseStatus = p.phases?.exploracion?.status;
-        if (phaseStatus === "completed") setMode("completed");
-
-        const savedReport = p.phases?.exploracion?.reportText;
-        if (savedReport) setReportText(savedReport);
-
-        // Read mapaPESTEL first — needed to decide showReporte default
-        const savedLinkedSource = p.phases?.exploracion?.linkedSource;
-        const savedMapa = savedLinkedSource?.payload;
-        aplicarNotaOrigen(savedLinkedSource);
-
-        // Cargar DVS si existe
-        const savedDvs = p.phases?.exploracion?.dvs;
-        if (savedDvs) {
-          setDvs(savedDvs as DVSF2);
-          setShowLanding(false);
-          // If mapaPESTEL exists, Estado B is the default view (motors first).
-          // Without mapaPESTEL, auto-show DVSView (legacy flow).
-          if (!savedMapa) {
-            setShowReporte(true);
-          }
-        }
-
-        // Cargar draftDVS y motorAprobaciones (nuevo flujo de motores)
-        // Descartar draftDVS si M5 está vacío: estado inválido, forzar regeneración completa
-        const savedDraftDVS = p.phases?.exploracion?.draftDVS as Record<string, unknown> | undefined;
-        const draftHei = savedDraftDVS?.hei as Record<string, unknown> | undefined;
-        const draftM5Valid = !!(draftHei?.tensionCentral || draftHei?.contexto || (Array.isArray(savedDraftDVS?.pip) && (savedDraftDVS.pip as unknown[]).length > 0));
-        if (savedDraftDVS && draftM5Valid) {
-          setDraftDVS(savedDraftDVS as unknown as DVSF2);
-        }
-        // M1 review state (edits, approval, fingerprint): computed by the server.
-        m1.aplicarGet(data);
-        const savedMotorAprobaciones = p.phases?.exploracion?.motorAprobaciones;
-        if (savedMotorAprobaciones) setMotorAprobaciones(
-          savedMotorAprobaciones as { M2?: boolean; M3?: boolean; M4?: boolean; M5?: boolean }
-        );
-
-        if (savedMapa) setMapaPESTEL(savedMapa as MapaPESTEL);
-
-        // Detect F1→F2 staleness: compare XPCTO used at generation vs. current.
-        // Applies regardless of M1 origin (express or Centinela PESTEL) — both
-        // paths capture xpctoSnapshotAtGeneration since the snapshot/redirect fix.
-        // Vía el motor genérico de propagación (lib/moddulo/phasePropagation.ts).
-        setXpctoStaleChanges(diffsXpctoDeProyecto(p));
-
-        // Ronda 13 (26-08-18) — propagación de cambios de territorio,
-        // independiente del staleness de XPCTO de arriba. Solo evaluable
-        // para M1 Express (único que escribe territorioSnapshotAtGeneration
-        // — ver comentario en el useState).
-        if (p.territorio) {
-          const territorioSnapshotRaw = p.phases?.exploracion?.territorioSnapshotAtGeneration as string | undefined;
-          const territorioStale = detectarTerritorioStale(territorioSnapshotRaw, p.territorio, extraerTerritorioEscalar);
-          if (territorioStale.evaluable && territorioStale.cambio && territorioStale.anterior) {
-            setTerritorioStaleChanges(diffTerritorioEscalar(territorioStale.anterior, territorioStale.actual));
-          }
-        }
-
-        // Cargar referencia al proyecto PESTEL vinculado — kind "T22" es el
-        // único que representa un vínculo real de Centinela (express también
-        // puebla linkedSource, pero su sourceId es el propio proyecto Moddulo).
-        // T5: el estado del vínculo sale de un resolver puro (vinculado / pendiente / sin PESTEL).
-        const vinculoInicial = resolverVinculoPestel({ linkedSource: savedLinkedSource, backlinkId: null });
-        const savedPestProjectId = vinculoInicial.estado === "vinculado" ? vinculoInicial.pestProjectId ?? undefined : undefined;
-        const savedPestAnalysisId = savedLinkedSource?.sourceAnalysisId;
-        const savedLastUnlinked = p.phases?.exploracion?.lastUnlinkedLinkedSource?.sourceAnalysisId;
-        if (savedLastUnlinked) setLastUnlinkedPestAnalysisId(savedLastUnlinked as string);
-        if (savedPestAnalysisId) setPestAnalysisId(savedPestAnalysisId as string);
-        if (savedPestProjectId) {
-          setPestProjectId(savedPestProjectId as string);
-          setPestlVia("pestel");
-          // Happy path: fetch fresh currentStage — never use a cached value
-          setPestStageLoading(true);
-          // T4: la MISMA llamada trae además si el análisis importado sigue al día (`origen`); solo se pide con un
-          // análisis importado. Sin esos parámetros la ruta responde como siempre.
-          const verificarOrigenQs = savedPestAnalysisId ? `&moddulo_project_id=${projectId}&verificar=1` : "";
-          fetch(`/api/moddulo/f2/find-linked-pestel?pestel_project_id=${savedPestProjectId}${verificarOrigenQs}`)
-            .then((r) => r.ok ? r.json() : null)
-            .then((data: { found: boolean; currentStage?: number; origen?: ResultadoOrigen } | null) => {
-              if (data?.found) setPestCurrentStage(data.currentStage ?? 3);
-              if (data?.origen) setOrigenPestel(data.origen);
-            })
-            .catch(() => { /* non-fatal — button falls back to /datos */ })
-            .finally(() => setPestStageLoading(false));
-        } else if (vinculoInicial.estado === "pendiente") {
-          // T5: forma antigua del pendiente (T22 sin análisis: la ventana N6 o `createProject` sin análisis). El id sale
-          // del `linkedSource`; se pide la etapa y si el proyecto de Centinela sigue existiendo (found:false = ya no).
-          setPestPendienteId(vinculoInicial.pestPendienteId);
-          setPestlVia("pestel");
-          setPestStageLoading(true);
-          fetch(`/api/moddulo/f2/find-linked-pestel?pestel_project_id=${vinculoInicial.pestPendienteId}`)
-            .then((r) => r.ok ? r.json() : null)
-            .then((data: { found: boolean; currentStage?: number; archivado?: boolean } | null) => {
-              if (data && !data.found) setPendienteHuerfano(true);
-              if (data?.found) { setPestCurrentStage(data.currentStage ?? 3); setPendienteArchivado(!!data.archivado); }
-            })
-            .catch(() => { /* non-fatal — sin etapa, el enlace va a /datos */ })
-            .finally(() => setPestStageLoading(false));
-        } else if (savedPestAnalysisId) {
-          // Proyecto vinculado antes de que se guardara pestProjectId
-          setPestlVia("pestel");
-        } else {
-          // T5: sin análisis de Centinela importado (ningún vínculo, o un M1 express con o sin mapa): ¿hay un proyecto
-          // PESTEL en preparación? El pendiente vive solo en el back-link; esta consulta es de solo lectura.
-          if (savedMapa) setPestlVia("pestel");
-          setPestStageLoading(true);
-          fetch(`/api/moddulo/f2/find-linked-pestel?moddulo_project_id=${projectId}`)
-            .then((r) => r.ok ? r.json() : null)
-            .then((data: { found: boolean; sourceId?: string; currentStage?: number; archivado?: boolean } | null) => {
-              if (data?.found && data.sourceId) {
-                const v = resolverVinculoPestel({ linkedSource: savedLinkedSource, backlinkId: data.sourceId });
-                setPestPendienteId(v.pestPendienteId);
-                setPestlVia("pestel");
-                setPestCurrentStage(data.currentStage ?? 3);
-                setPendienteArchivado(!!data.archivado);
-              }
-            })
-            .catch(() => { /* non-fatal */ })
-            .finally(() => setPestStageLoading(false));
-        }
-
-        // A1 — Ocultar landing si ya inició la fase
-        if (p.phases?.exploracion?.started || phaseStatus === "completed") {
-          setShowLanding(false);
-        }
-
-        // Track F1 status for the F2 landing banner
-        const f1Status = p.phases?.proposito?.status as string | undefined;
-        if (f1Status) setPhaseStatusF1(f1Status);
-      })
+      .then((data) => aplicarProyectoRef.current(data, "montaje"))
       .catch((err) => console.error("[exploracion] fetch error:", err))
       .finally(() => setIsLoaded(true));
+  }, [projectId]);
+
+  // C4c-2b — tras «Volver a esta versión» (el panel «Historial» vive en el layout y AVISA con un evento) se vuelve a leer el
+  // proyecto y se aplica en modo «recarga» con la MISMA función del montaje. Solo la última recarga aplica: lo que llegue tarde
+  // (el GET o el `find-linked-pestel` de una recarga anterior) o después de desmontar se descarta.
+  useEffect(() => {
+    if (!projectId) return;
+    const control = crearControlRecarga();
+    const desuscribir = suscribirProyectoActualizado(projectId, () => {
+      const id = control.iniciar();
+      const vigente = () => control.esVigente(id);
+      fetch(`/api/moddulo/projects/${projectId}`, { credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!vigente()) return;
+          if (data?.project) aplicarProyectoRef.current(data, "recarga", vigente);
+          else setSaveError(TEXTO_RECARGA_FALLIDA);
+        })
+        .catch(() => {
+          if (vigente()) setSaveError(TEXTO_RECARGA_FALLIDA);
+        });
+    });
+    return () => {
+      control.invalidar();
+      desuscribir();
+    };
   }, [projectId]);
 
   // Helper compartido: importa/re-sincroniza un análisis de Centinela PESTEL.
@@ -1116,6 +1183,11 @@ export default function ExploracionPage() {
       motoresAprobados: (["M2", "M3", "M4", "M5"] as const).filter((k) => motorAprobaciones[k]),
       hayBorrador: draftDVS !== null,
       hayDvs: dvs !== null,
+      // C4c-2b: el modal de «Desvincular» dice «Se guardará una copia…» solo si el borrador de la pantalla cabe en la copia
+      // (la ruta decide con el documento del servidor y sus propias líneas reemplazan estas al contestar el 409).
+      copiaSeGuardara: draftDVS !== null && borradorCabeEnCopia({
+        draftDVS, motorAprobaciones, m1Huella: m1.datos?.generacion?.huella ?? null,
+      }),
     });
     return { ...base, hayPayload: base.hayPayload || mapaPESTEL !== null };
   })();

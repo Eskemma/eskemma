@@ -130,6 +130,8 @@ export interface DatosPantallaM1 {
   motoresAprobados: string[];
   hayBorrador: boolean;
   hayDvs: boolean;
+  /** C4c-2b: el borrador cabe en la copia del historial (solo se usa al desvincular). */
+  copiaSeGuardara?: boolean;
 }
 
 /**
@@ -149,6 +151,7 @@ export function estadoImpactoDesdePantalla(d: DatosPantallaM1): EstadoParaImpact
     motoresAprobados: d.motoresAprobados,
     hayBorrador: d.hayBorrador,
     hayDvs: d.hayDvs,
+    ...(d.copiaSeGuardara !== undefined ? { copiaSeGuardara: d.copiaSeGuardara } : {}),
   };
 }
 

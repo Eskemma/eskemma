@@ -13,9 +13,13 @@ import {
   TEXTOS_PANEL, avisoDerivaVigente, debePedirDeriva, decidirEstadoPanel, dondeVaElFoco, marcasDeFila, siguienteEnCiclo, type ClaveMarca, type DestinoFoco,
 } from "@/lib/moddulo/versionado/estadoPanelHistorial";
 import { claveBotonVolver, debeEnfocarTituloVista, destinosVolverDeFila, dondeVuelveFocoVolver, fechaTextoDeFila, TEXTOS_VISTA_VOLVER, type DestinoVolver, type EstadoVolver, type FaseVolver, type ObjetivoVolver } from "@/lib/moddulo/versionado/estadoVolver";
+import {
+  claveBotonVolverF2, destinosVolverF2DeFila, TEXTOS_VISTA_VOLVER_F2, type EstadoVolverF2, type ObjetivoVolverF2,
+} from "@/lib/moddulo/versionado/estadoVolverF2";
 import { formatearFechaFila } from "@/lib/moddulo/versionado/textosHistorial";
 import { BOTON, CAJA_AVISO, CAJA_ERROR, ENFOCABLES, FOCO, SECUNDARIO, TEXTO_PROCESO } from "./estilosPanel";
 import VistaVolver from "./VistaVolver";
+import VistaVolverF2 from "./VistaVolverF2";
 import type { FaseConHistorial, FilaHistorial } from "@/lib/versionado/lectura";
 
 interface Props {
@@ -37,6 +41,16 @@ interface Props {
     onCancelar: () => void;
     onVerHistorial: () => void;
   };
+  /** «Volver a una versión anterior del análisis» (C4c-2b): solo existe para F2. HistorialFase pasa `volver` o `volverF2`, nunca ambos. */
+  volverF2?: {
+    estado: EstadoVolverF2;
+    clave: string | null;
+    onAbrir: (objetivo: ObjetivoVolverF2, clave: string) => void;
+    onCasilla: (marcada: boolean) => void;
+    onConfirmar: () => void;
+    onCancelar: () => void;
+    onVerHistorial: () => void;
+  };
 }
 
 const MARCA_CLASE: Record<ClaveMarca, string> = {
@@ -48,7 +62,7 @@ const MARCA_CLASE: Record<ClaveMarca, string> = {
   no_comprobada: "text-brown-eske-60 dark:text-yellow-eske",
 };
 
-export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, onCargarMas, onComprobarDeriva, renderAcciones, volver }: Props) {
+export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, onCargarMas, onComprobarDeriva, renderAcciones, volver, volverF2 }: Props) {
   const idTitulo = useId();
   const dialogoRef = useRef<HTMLDivElement>(null);
   const tituloRef = useRef<HTMLHeadingElement>(null);
@@ -66,15 +80,18 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
 
   // «Volver» (solo F3): la vista reemplaza a la lista dentro del MISMO diálogo. Mientras la escritura está en vuelo
   // («volviendo») NINGUNA salida cierra nada (Escape, botón de cerrar, clic fuera): la persona debe ver el resultado.
-  const vista = !!volver && volver.estado.fase !== "reposo";
-  const enEscritura = !!volver && volver.estado.fase === "volviendo";
+  // C4c-2b: en F2 la vista es la de `volverF2`; F3 y F2 nunca coexisten (HistorialFase pasa solo uno).
+  const volverActivo = volver ?? volverF2;
+  const vista = !!volverActivo && volverActivo.estado.fase !== "reposo";
+  const enEscritura = !!volverActivo && volverActivo.estado.fase === "volviendo";
   const puedeVolver = fase === "investigacion" && estado.primera?.puedeVolver === true;
+  const puedeVolverF2 = fase === "exploracion" && estado.primera?.puedeVolver === true;
   const vistaRef = useRef(vista);
   vistaRef.current = vista;
   const salirRef = useRef<() => void>(() => {});
   salirRef.current = () => {
     if (enEscritura) return;
-    if (vista) volver?.onCancelar(); // Escape / clic fuera en la vista: vuelve a la lista, no cierra el panel
+    if (vista) volverActivo?.onCancelar(); // Escape / clic fuera en la vista: vuelve a la lista, no cierra el panel
     else cierreRef.current();
   };
 
@@ -105,8 +122,8 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
   // Foco de la vista «Volver»: en CADA cambio de etapa (el botón que lo tenía se desmonta) va al título de la vista; al
   // volver a la lista, al botón de la fila (si ya no está, al título del panel).
   const fasePrevia = useRef<FaseVolver>("reposo");
-  const faseVolver: FaseVolver = volver?.estado.fase ?? "reposo";
-  const claveBoton = volver?.clave ?? null;
+  const faseVolver: FaseVolver = volverActivo?.estado.fase ?? "reposo";
+  const claveBoton = volverActivo?.clave ?? null;
   useEffect(() => {
     const antes = fasePrevia.current;
     fasePrevia.current = faseVolver;
@@ -189,7 +206,17 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
         </div>
 
         <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 pt-3">
-          {vista && volver ? (
+          {vista && volverF2 ? (
+            <VistaVolverF2
+              estado={volverF2.estado}
+              idTitulo={idVista}
+              tituloRef={vistaTituloRef}
+              onCasilla={volverF2.onCasilla}
+              onConfirmar={volverF2.onConfirmar}
+              onCancelar={volverF2.onCancelar}
+              onVerHistorial={volverF2.onVerHistorial}
+            />
+          ) : vista && volver ? (
             <VistaVolver
               estado={volver.estado}
               idTitulo={idVista}
@@ -248,6 +275,17 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
                         className={`${BOTON} mt-2`}
                       >
                         {TEXTOS_VISTA_VOLVER.botonFila}
+                      </button>
+                    ))}
+                    {puedeVolverF2 && volverF2 && destinosVolverF2DeFila(f, puedeVolverF2).map((d) => (
+                      <button
+                        key={d.artefacto.nombre}
+                        type="button"
+                        data-volver-clave={claveBotonVolverF2(f.revisionN)}
+                        onClick={() => volverF2.onAbrir({ versionId: d.versionId, fechaTexto: fechaTextoDeFila(f.en) }, claveBotonVolverF2(f.revisionN))}
+                        className={`${BOTON} mt-2`}
+                      >
+                        {TEXTOS_VISTA_VOLVER_F2.botonFila}
                       </button>
                     ))}
                     {renderAcciones?.(f)}

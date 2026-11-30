@@ -105,6 +105,29 @@ describe("volver varias veces a la MISMA versión (la guía, casos 1, 3 y 4)", (
     expect(ultimoEvento().detalle).toEqual({ teniaAprobacion: false, borradorDescartado: false, motoresAprobadosDescartados: [], reporteF2Conservado: false, motoresRecuperados: true });
   });
 
+  it("con casilla y un borrador vivo IDÉNTICO a la última copia: f2Motores se DEDUPLICA, el evento lista solo f2M1 y dice copiaMotores:true (Caso 5 de la guía)", async () => {
+    await base();
+    expect((await volver("f2M1__000001")).status).toBe(200); // f2M1__3 + f2Motores__1 (copia de D)
+    consolidarF2(db, P);
+    // el vivo vuelve a tener EXACTAMENTE el borrador, las aprobaciones y la huella de generación de la copia 1
+    editarExp(db, (e) => {
+      e.draftDVS = structuredClone(D);
+      e.motorAprobaciones = { ...MOTORES };
+      (e.m1 as Record<string, unknown>).generacion = { huella: H_BASE, en: "t" };
+    });
+    vi.setSystemTime(new Date("2026-11-28T10:05:00.000Z"));
+    const q = await pregunta("f2M1__000001");
+    expect(q.copiaMotores.versionId).toBe("f2Motores__000001");
+    const r = await POST(req({ versionId: "f2M1__000001", confirmarReemplazo: true, huella: q.huella, recuperarMotores: true, copiaId: q.copiaMotores.versionId }));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ versionNueva: { n: 4 }, motoresRecuperados: true });
+    consolidarF2(db, P);
+    expect(ids("f2Motores")).toEqual(["f2Motores__000001"]); // dedupe contra la última copia (registrar.ts: misma tupla)
+    expect(ultimoEvento().artefactos).toEqual(["f2M1"]);
+    expect(ultimoEvento().detalle).toMatchObject({ borradorDescartado: true, copiaMotores: true, motoresRecuperados: true });
+    expect(estado().draftDVS).toEqual(D);
+  });
+
   it("3.er volver sin casilla con el borrador restaurado (IDÉNTICO a la copia 1): f2M1 nueva, f2Motores se DEDUPLICA (H-V101 a) y el evento dice copiaMotores:true sin listarla", async () => {
     await base();
     expect((await volver("f2M1__000001")).status).toBe(200); // f2M1__3 + f2Motores__1

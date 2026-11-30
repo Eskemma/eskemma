@@ -314,11 +314,23 @@ export function useM1Revision(p: Params) {
     [projectId, refrescar, p]
   );
 
+  /**
+   * C4c-2b — tras «Volver a esta versión» el M1 de la pantalla es OTRO: los borradores de narrativa sin guardar se compararían
+   * contra un mapa que ya no es el suyo (y guardarlos pisaría el texto recuperado). Solo se descartan lo que la persona tenía
+   * a medias en las tarjetas del M1; el formulario de la fase no se toca.
+   */
+  const descartarBorradores = useCallback(() => {
+    setBorradores({});
+    setErrorDim({});
+    setConfirmarRestaurar(null);
+    setDimParaFoco(null);
+  }, []);
+
   return {
     // state
     resumen, datos, f2Cerrada, estado, kind, permiso,
     // load
-    aplicarGet, refrescar, setResumen, setDatos, setF2Cerrada,
+    aplicarGet, refrescar, setResumen, setDatos, setF2Cerrada, descartarBorradores,
     // edit
     borradores, cambiosSinGuardar, guardando, errorDim, confirmarRestaurar, setConfirmarRestaurar,
     dimParaFoco, consumirFoco: () => setDimParaFoco(null),

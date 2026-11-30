@@ -41,7 +41,7 @@ describe("el botón «Volver a esta versión» solo existe con permiso del servi
 
 describe("con la escritura en vuelo («volviendo») NINGUNA salida cierra nada", () => {
   it("Escape, clic fuera y la salida de la vista pasan por UN solo guardia (`salirRef`) que respeta `enEscritura`", () => {
-    expect(panel).toMatch(/const enEscritura = !!volver && volver\.estado\.fase === "volviendo";/);
+    expect(panel).toMatch(/const enEscritura = !!volverActivo && volverActivo\.estado\.fase === "volviendo";/);
     expect(panel).toMatch(/salirRef\.current = \(\) => \{\s*if \(enEscritura\) return;/);
     expect(panel).toMatch(/if \(ev\.key === "Escape"\) \{[\s\S]*?salirRef\.current\(\);/);
     expect(panel).toMatch(/if \(e\.target === e\.currentTarget\) salirRef\.current\(\);/);
@@ -55,7 +55,7 @@ describe("con la escritura en vuelo («volviendo») NINGUNA salida cierra nada",
     expect(panel).not.toMatch(/onMouseDown=\{[^}]*onCerrar\(\)/);
   });
   it("Escape en la vista vuelve a la lista (onCancelar), no cierra el panel", () => {
-    expect(panel).toMatch(/if \(vista\) volver\?\.onCancelar\(\);/);
+    expect(panel).toMatch(/if \(vista\) volverActivo\?\.onCancelar\(\);/);
   });
 });
 
@@ -65,11 +65,11 @@ describe("el aviso a la pantalla de fondo ocurre una sola vez y solo tras un éx
     expect(hook).toMatch(/if \(estado\.efecto !== "avisar_y_recargar" \|\| efectoHecho\.current === estado\.contador\) return;[\s\S]*avisarProyectoActualizado\(projectId\)/);
     expect(hook).toMatch(/dispatch\(\{ tipo: "efecto_hecho" \}\)/);
   });
-  it("ningún otro archivo de la app avisa (solo el hook del panel)", () => {
+  it("ningún otro archivo de la app avisa (solo los hooks del panel: F3 y, desde C4c-2b, F2)", () => {
     const quienes = [...archivos(join(RAIZ, "app")), ...archivos(join(RAIZ, "lib"))]
       .filter((f) => /avisarProyectoActualizado\(/.test(readFileSync(f, "utf8")) && !f.endsWith("eventosProyecto.ts"))
       .map((f) => f.replace(RAIZ + "/", ""));
-    expect(quienes).toEqual(["app/moddulo/components/useVolver.ts"]);
+    expect(quienes).toEqual(["app/moddulo/components/useVolver.ts", "app/moddulo/components/useVolverF2.ts"]);
   });
   it("tras el éxito se recarga la primera página del historial solo si el panel está abierto", () => {
     expect(boton).toMatch(/useVolver\(projectId, \(\) => \{\s*if \(abierto\) h\.actualizar\(\);/);

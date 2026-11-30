@@ -281,6 +281,24 @@ describe("la pregunta (409) y la huella", () => {
     const r = await POST(req({ versionId: "f2M1__000001", confirmarReemplazo: true, huella: b.huella }));
     expect((await r.json()).error).toBe("reemplazo_huella_vencida");
   });
+  it("[doble envío] dos confirmaciones con la MISMA huella: la 2.ª da huella vencida y no escribe (revision.n sube una sola vez)", async () => {
+    // Solo demuestra la lógica de la huella (que incluye puntero.n): el aislamiento real de Firestore entre dos transacciones
+    // concurrentes NO se prueba aquí (el mock no lo modela; sin emulador, Java 17).
+    await historiaExpress(db);
+    const b = (await (await pregunta("f2M1__000001")).json()) as { huella: string };
+    const cuerpo = { versionId: "f2M1__000001", confirmarReemplazo: true, huella: b.huella };
+    const r1 = await POST(req(cuerpo));
+    expect(r1.status).toBe(200);
+    const n1 = (estado().revision as { n: number }).n;
+    const versiones1 = versionesDeF2M1().length;
+    const escrituras1 = db.contadores().escrituras;
+    const r2 = await POST(req(cuerpo));
+    expect(r2.status).toBe(409);
+    expect(((await r2.json()) as { error: string }).error).toBe("reemplazo_huella_vencida");
+    expect((estado().revision as { n: number }).n).toBe(n1);
+    expect(versionesDeF2M1().length).toBe(versiones1);
+    expect(db.contadores().escrituras).toBe(escrituras1);
+  });
   it("la huella no lleva uid ni contenido (solo hashes, banderas e ids)", async () => {
     await historiaExpress(db, { draft: borradorDe(2_000, "SECRETO-DEL-BORRADOR") });
     const b = await (await pregunta("f2M1__000001")).json();

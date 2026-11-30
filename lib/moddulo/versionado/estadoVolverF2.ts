@@ -47,7 +47,7 @@ export const TEXTOS_VISTA_VOLVER_F2 = {
   /** Frase de apertura; la fecha es la de la FILA del panel, ya formateada. Sin fecha dice «una versión anterior». */
   apertura: (fechaTexto: string | null): string => {
     const resto = "El análisis como está ahora no se borra: queda en el historial y puedes volver a él.";
-    return `${conPunto(fechaTexto ? `Vas a volver a la versión del ${fechaTexto} del análisis` : "Vas a volver a una versión anterior del análisis")} ${resto}`;
+    return `${conPunto(fechaTexto ? `Vas a volver a la versión del análisis del ${fechaTexto}` : "Vas a volver a una versión anterior del análisis")} ${resto}`;
   },
   noSePudoRevisar:
     "No se pudo revisar qué cambiaría esta vuelta. No se hizo ningún cambio. Cierra esta vista e inténtalo de nuevo.",
@@ -201,9 +201,15 @@ function enConfirmacion(e: EstadoVolverF2, p: PreguntaLeida, avisoHuella: boolea
 export function reducirEstadoVolverF2(e: EstadoVolverF2, a: AccionVolverF2): EstadoVolverF2 {
   switch (a.tipo) {
     case "abrir": {
+      // Defensa: con la escritura en vuelo un `abrir` cambiaría la petición pendiente (nuevo id) y el efecto del hook abortaría
+      // en el navegador la confirmación en curso, aunque el servidor SÍ la escriba: la pantalla perdería su resultado. La
+      // interfaz hoy no lo permite (la lista no se ve en «volviendo»); esto lo blinda por si cambia el cableado.
+      if (e.fase === "volviendo") return e;
       const id = e.contador + 1;
       return {
         ...ESTADO_VOLVER_F2_INICIAL, fase: "preguntando", objetivo: a.objetivo, contador: id, vigenteId: id,
+        // C4c-2b: un efecto de éxito que el componente aún no ejecutó NO se pierde al abrir otra vista.
+        efecto: e.efecto,
         pendiente: { id, versionId: a.objetivo.versionId, confirmar: false },
       };
     }
@@ -226,7 +232,9 @@ export function reducirEstadoVolverF2(e: EstadoVolverF2, a: AccionVolverF2): Est
     }
     case "cancelar": {
       if (e.fase === "volviendo") return e; // la escritura ya salió: no se puede cancelar a medias
-      return { ...ESTADO_VOLVER_F2_INICIAL, contador: e.contador };
+      // C4c-2b: «Cerrar» desde «exito» conserva el efecto pendiente (avisar y recargar) hasta que el componente lo ejecute y
+      // lo consuma con `efecto_hecho`; en F3 un «Cerrar» en el mismo instante lo habría perdido.
+      return { ...ESTADO_VOLVER_F2_INICIAL, contador: e.contador, efecto: e.efecto };
     }
     case "efecto_hecho":
       return e.efecto ? { ...e, efecto: null } : e;
@@ -286,7 +294,7 @@ export function cuerpoPeticionVolverF2(projectId: string, p: PeticionVolverF2): 
  * menciona copia; con `motoresRecuperados`, una frase de que se recuperaron.
  */
 export function textoExitoVolverF2(fechaFilaTexto: string | null, exito: ExitoVolverF2 | null): string {
-  const base = `${conPunto(`Listo: volviste a ${fechaFilaTexto ? `la versión del ${fechaFilaTexto}` : "una versión anterior"} del análisis`)} El análisis quedó sin aprobar.`;
+  const base = `${conPunto(`Listo: volviste a ${fechaFilaTexto ? `la versión del análisis del ${fechaFilaTexto}` : "una versión anterior del análisis"}`)} El análisis quedó sin aprobar.`;
   const partes = [base];
   if (exito?.motoresRecuperados) partes.push(TEXTOS_VISTA_VOLVER_F2.motoresRecuperados);
   if (exito?.copiaGuardada) {

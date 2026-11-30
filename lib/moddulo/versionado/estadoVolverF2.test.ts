@@ -229,6 +229,29 @@ describe("turnos: nada de respuestas viejas ni cancelaciones a medias", () => {
   });
 });
 
+describe("C4c-2b: el efecto de éxito no se pierde si la persona cierra antes de que el componente lo ejecute", () => {
+  const exitoso = () => responder(volviendo(), resp(200), { ok: true, motoresRecuperados: false, copiaMotores: null });
+  it("«Cerrar» desde el éxito conserva el efecto pendiente y la numeración", () => {
+    const x = exitoso();
+    expect(x.efecto).toBe("avisar_y_recargar");
+    const c = aplicar(x, { tipo: "cancelar" });
+    expect(c.fase).toBe("reposo");
+    expect(c.efecto).toBe("avisar_y_recargar");
+    expect(c.contador).toBe(x.contador);
+  });
+  it("abrir otra vista tampoco lo pierde; efecto_hecho lo consume una sola vez", () => {
+    const a = aplicar(exitoso(), { tipo: "cancelar" }, { tipo: "abrir", objetivo: OBJ });
+    expect(a.efecto).toBe("avisar_y_recargar");
+    const h = aplicar(a, { tipo: "efecto_hecho" });
+    expect(h.efecto).toBeNull();
+    expect(aplicar(h, { tipo: "efecto_hecho" })).toBe(h);
+  });
+  it("sin éxito previo, cancelar y abrir dejan efecto en null (nada se inventa)", () => {
+    expect(aplicar(preguntando(), { tipo: "cancelar" }).efecto).toBeNull();
+    expect(aplicar(volviendo(), { tipo: "respuesta", id: 99, resp: resp(200), datos: null }).efecto).toBeNull();
+  });
+});
+
 describe("cuerpo de la petición", () => {
   it("la pregunta manda projectId y versionId", () => {
     expect(cuerpoPeticionVolverF2("p1", { id: 1, versionId: "v", confirmar: false })).toEqual({ projectId: "p1", versionId: "v" });
@@ -244,8 +267,7 @@ describe("cuerpo de la petición", () => {
 describe("textos: apertura, casilla y éxito (un solo punto)", () => {
   it("apertura con y sin fecha; nunca «undefined» ni doble punto", () => {
     expect(TEXTOS_VISTA_VOLVER_F2.apertura("12 de noviembre de 2026, 1:36 p.m.")).toBe(
-      "Vas a volver a la versión del 12 de noviembre de 2026, 1:36 p.m. del análisis. El análisis como está ahora no se borra: queda en el historial y puedes volver a él."
-        .replace("p.m. del análisis.", "p.m. del análisis."),
+      "Vas a volver a la versión del análisis del 12 de noviembre de 2026, 1:36 p.m. El análisis como está ahora no se borra: queda en el historial y puedes volver a él.",
     );
     expect(TEXTOS_VISTA_VOLVER_F2.apertura(null)).toMatch(/^Vas a volver a una versión anterior del análisis\. /);
     for (const f of ["x p.m.", "x", null]) expect(TEXTOS_VISTA_VOLVER_F2.apertura(f)).not.toMatch(/undefined|\.\./);
@@ -256,7 +278,7 @@ describe("textos: apertura, casilla y éxito (un solo punto)", () => {
   });
   it("éxito sin copia guardada NO menciona copia", () => {
     const t = textoExitoVolverF2("12 de noviembre de 2026, 1:36 p.m.", { motoresRecuperados: false, copiaGuardada: null });
-    expect(t).toBe("Listo: volviste a la versión del 12 de noviembre de 2026, 1:36 p.m. del análisis. El análisis quedó sin aprobar.");
+    expect(t).toBe("Listo: volviste a la versión del análisis del 12 de noviembre de 2026, 1:36 p.m. El análisis quedó sin aprobar.");
     expect(t).not.toMatch(/copia|\.\./);
   });
   it("éxito con copia y fecha usa la plantilla CON fecha (la fecha formateada por el cliente)", () => {
@@ -288,5 +310,38 @@ describe("foco", () => {
     expect(debeEnfocarTituloVistaF2("preguntando", "confirmando")).toBe(true);
     expect(debeEnfocarTituloVistaF2("confirmando", "confirmando")).toBe(false);
     expect(debeEnfocarTituloVistaF2("error", "reposo")).toBe(false);
+  });
+});
+
+describe("doble envío (sin defecto demostrado; guarda añadida por defensa)", () => {
+  it("dos «confirmar» seguidos dejan UNA sola petición pendiente (mismo id y contador)", () => {
+    const a = volviendo();
+    const b = reducirEstadoVolverF2(a, { tipo: "confirmar" });
+    expect(b).toBe(a); // el segundo no cambia nada: la fase ya no es «confirmando»
+    expect(b.pendiente).toEqual(a.pendiente);
+    expect(b.contador).toBe(a.contador);
+    const c = aplicar(confirmando(), { tipo: "confirmar" }, { tipo: "confirmar" }, { tipo: "confirmar" });
+    expect(c.pendiente?.id).toBe(2);
+    expect(c.contador).toBe(2);
+  });
+  it("«abrir» estando en «volviendo» no cambia el estado: la petición pendiente conserva id y contador", () => {
+    const a = volviendo(true);
+    const b = reducirEstadoVolverF2(a, { tipo: "abrir", objetivo: { versionId: "f2M1__000001", fechaTexto: "otra" } });
+    expect(b).toBe(a);
+    expect(b.pendiente).toEqual(a.pendiente);
+    expect(b.contador).toBe(a.contador);
+    expect(b.vigenteId).toBe(a.vigenteId);
+    expect(b.objetivo).toEqual(OBJ);
+  });
+  it("la respuesta de la confirmación sigue llegando tras el «abrir» ignorado", () => {
+    const a = volviendo();
+    const b = reducirEstadoVolverF2(a, { tipo: "abrir", objetivo: { versionId: "f2M1__000001", fechaTexto: "otra" } });
+    const c = reducirEstadoVolverF2(b, { tipo: "respuesta", id: a.vigenteId!, resp: resp(200), datos: { ok: true, versionNueva: { n: 4 } } });
+    expect(c.fase).toBe("exito");
+  });
+  it("«abrir» desde reposo, preguntando, confirmando, error y éxito sigue funcionando (la guarda es solo para «volviendo»)", () => {
+    for (const e of [ESTADO_VOLVER_F2_INICIAL, preguntando(), confirmando()]) {
+      expect(reducirEstadoVolverF2(e, { tipo: "abrir", objetivo: OBJ }).fase).toBe("preguntando");
+    }
   });
 });

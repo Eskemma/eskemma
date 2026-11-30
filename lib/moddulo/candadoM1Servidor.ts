@@ -11,6 +11,7 @@
 import { NextResponse } from "next/server";
 import { analizarM1, type ExploracionParaM1 } from "./m1Servidor";
 import { huellaTexto } from "./m1Huella";
+import { borradorCabeEnCopia } from "./borradorCopia";
 import {
   decidirCandadoM1,
   firmaImpactoM1,
@@ -37,7 +38,19 @@ export function decidirCandadoM1Servidor(
     huellaRecibida: typeof c.huella === "string" ? c.huella : null,
   });
   if (decision === "continuar") return { accion: "continuar" };
-  return { accion: decision, lineas: lineasImpactoM1(a.impacto, accion), huella: huellaActual };
+  // C4c-2b: solo al desvincular y solo para las LÍNEAS (no entra a la huella ni corre en cada GET del proyecto): «Se guardará
+  // una copia en el historial.» únicamente si el borrador que se destruye cabe en la copia (misma regla de bytes que la ruta).
+  const impacto = accion === "desvincular" && a.impacto.hayBorrador
+    ? {
+        ...a.impacto,
+        copiaSeGuardara: borradorCabeEnCopia({
+          draftDVS: exp?.draftDVS,
+          motorAprobaciones: exp?.motorAprobaciones ?? {},
+          m1Huella: typeof a.m1?.generacion?.huella === "string" ? a.m1.generacion.huella : null,
+        }),
+      }
+    : a.impacto;
+  return { accion: decision, lineas: lineasImpactoM1(impacto, accion), huella: huellaActual };
 }
 
 /** The 409 of the lock: same codes and shape as m1-reopen. Nothing was written. */

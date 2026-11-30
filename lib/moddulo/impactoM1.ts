@@ -27,6 +27,13 @@ export interface EstadoParaImpactoM1 {
   hayBorrador: boolean;
   /** A finalized F2 report (dvs) exists. */
   hayDvs: boolean;
+  /**
+   * C4c-2b — the motors draft that «desvincular» destroys will be SAVED as a restorable copy in the history (it fits within
+   * LIMITE_CONTENIDO_BYTES, `borradorCabeEnCopia`). Optional: absent/false never promises a copy. Only the «desvincular»
+   * lines read it (the other actions do not save a copy yet: C4c-0b). It is NOT part of `firmaImpactoM1` (the confirmation
+   * fingerprint): the copy is made by the route at write time under its own rule, so the sentence cannot invalidate a confirmation.
+   */
+  copiaSeGuardara?: boolean;
 }
 
 export const ETIQUETA_DIMENSION: Record<string, string> = {
@@ -48,10 +55,14 @@ export function requiereConfirmacionM1(e: EstadoParaImpactoM1, accion: AccionM1)
   }
 }
 
-function lineaMotores(e: EstadoParaImpactoM1): string | null {
+/** «Se guardará una copia en el historial.»: solo al desvincular y solo si de verdad se va a guardar (el borrador cabe). */
+export const FRASE_COPIA_HISTORIAL = "Se guardará una copia en el historial.";
+
+function lineaMotores(e: EstadoParaImpactoM1, accion: AccionM1): string | null {
   const aprob = e.motoresAprobados.length > 0;
-  if (e.hayBorrador && aprob) return `Se descartarán el borrador de motores y las aprobaciones de ${lista(e.motoresAprobados)}.`;
-  if (e.hayBorrador) return "Se descartará el borrador de motores.";
+  const copia = accion === "desvincular" && e.hayBorrador && e.copiaSeGuardara === true ? ` ${FRASE_COPIA_HISTORIAL}` : "";
+  if (e.hayBorrador && aprob) return `Se descartarán el borrador de motores y las aprobaciones de ${lista(e.motoresAprobados)}.${copia}`;
+  if (e.hayBorrador) return `Se descartará el borrador de motores.${copia}`;
   if (aprob) return `Se descartarán las aprobaciones de ${lista(e.motoresAprobados)}.`;
   return null;
 }
@@ -80,7 +91,7 @@ export function lineasImpactoM1(e: EstadoParaImpactoM1, accion: AccionM1): strin
       lineas.push(`Se perderán tus ediciones en ${n} de ${e.totalDimensiones} categorías (${lista(nombres)}).`);
     }
     if (e.aprobada) lineas.push("Se perderá la aprobación del análisis.");
-    const motores = lineaMotores(e);
+    const motores = lineaMotores(e, accion);
     if (motores) lineas.push(motores);
   }
   if (e.hayDvs) lineas.push("El Reporte F2 finalizado no cambia hasta que lo vuelvas a finalizar.");

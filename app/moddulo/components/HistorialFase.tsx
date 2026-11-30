@@ -11,6 +11,7 @@ import { inertarCubiertos } from "@/lib/moddulo/versionado/inertCubiertos";
 import PanelHistorial from "./PanelHistorial";
 import { useHistorialFase } from "./useHistorialFase";
 import { useVolver } from "./useVolver";
+import { useVolverF2 } from "./useVolverF2";
 
 interface Props {
   projectId: string;
@@ -22,15 +23,21 @@ export default function HistorialFase({ projectId, pathname, contenidoRef }: Pro
   const h = useHistorialFase(projectId, pathname);
   const botonRef = useRef<HTMLButtonElement>(null);
   const abierto = h.estado.abierto;
-  // «Volver» (solo F3). Tras un 200 confirmado se recarga la 1.ª página del historial (la versión nueva queda «★ Versión actual»).
+  // «Volver» (F3; el de F2 va abajo). Tras un 200 confirmado se recarga la 1.ª página del historial (la versión nueva queda «★ Versión actual»).
   const volver = useVolver(projectId, () => {
     if (abierto) h.actualizar();
   });
+  // «Volver» de F2 (C4c-2b): mismo patrón, su propia petición y su propio reductor (cableado paralelo, H-V100).
+  const volverF2 = useVolverF2(projectId, () => {
+    if (abierto) h.actualizar();
+  });
   const cancelarVolver = volver.cancelar;
+  const cancelarVolverF2 = volverF2.cancelar;
   // Al abrir o cerrar el panel se descarta una vista terminada (éxito/error); con la escritura en vuelo no hace nada.
   useEffect(() => {
     cancelarVolver();
-  }, [abierto, cancelarVolver]);
+    cancelarVolverF2();
+  }, [abierto, cancelarVolver, cancelarVolverF2]);
 
   useEffect(() => {
     if (!abierto) return;
@@ -81,6 +88,22 @@ export default function HistorialFase({ projectId, pathname, contenidoRef }: Pro
                       onCancelar: volver.cancelar,
                       onVerHistorial: () => {
                         volver.cancelar();
+                        h.actualizar();
+                      },
+                    }
+                  : undefined
+              }
+              volverF2={
+                h.fase === "exploracion"
+                  ? {
+                      estado: volverF2.estado,
+                      clave: volverF2.claveRef.current,
+                      onAbrir: volverF2.abrir,
+                      onCasilla: volverF2.casilla,
+                      onConfirmar: volverF2.confirmar,
+                      onCancelar: volverF2.cancelar,
+                      onVerHistorial: () => {
+                        volverF2.cancelar();
                         h.actualizar();
                       },
                     }
