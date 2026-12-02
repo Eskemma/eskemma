@@ -69,7 +69,15 @@ export interface FilaHistorial {
   /** Evento posterior al puntero leído (otro cambio ocurrió mientras se leía): nunca es «vigente». */
   posteriorALaLectura: boolean;
   recuperable: Recuperable;
+  /** 2c-2a (aditivo): solo en la fila de Fase 2 que informa sobre la versión anterior al historial. */
+  previa?: PreviaDeFila;
 }
+
+/** Qué se puede decir de la versión anterior al historial (la «previa» del primer registro). */
+export type PreviaDeFila =
+  | { estado: "disponible"; versionId: string }
+  | { estado: "no_conservada" }
+  | { estado: "sin_vinculo" };
 
 export interface ArtefactoVigente {
   nombre: string;
@@ -87,6 +95,8 @@ export interface RespuestaHistorial {
    * mostrar o no el botón: el servidor decide siempre al volver.
    */
   puedeVolver: boolean;
+  /** 2c-2a (aditivo, solo Fase 2): el proyecto tiene HOY un vínculo con un análisis de PESTEL. */
+  vinculoPestel?: boolean;
   /** puntero.n (un evento por revisión). 0 = la fase no tiene historial todavía. */
   totalCambios: number;
   vigente: { revisionN: number; artefactos: ArtefactoVigente[] } | null;

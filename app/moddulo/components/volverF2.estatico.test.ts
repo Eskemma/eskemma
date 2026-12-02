@@ -106,6 +106,17 @@ describe("la vista de F2: casilla accesible y sin reintento a ciegas", () => {
     }
     expect(ariaBotonVolverF2(null, null)).toBeUndefined();
   });
+  it("2c-2a: botón de la Versión 1 solo con permiso en F2, con su clave, su `aria-label` igual al texto y sin fecha", () => {
+    expect(panel).toMatch(/puedeVolverF2 && volverF2 && destinoPreviaF2\(f, puedeVolverF2\) && \(/);
+    expect(panel).toMatch(/data-volver-clave=\{claveBotonPreviaF2\(f\.revisionN\)\}/);
+    expect(panel).toMatch(/aria-label=\{TEXTO_BOTON_PREVIA\}/);
+    expect(panel).toMatch(/fechaTexto: null, esPrevia: true/);
+  });
+  it("2c-2a: la vista dice la línea de la Versión 1 solo si es la previa y el aviso de PESTEL solo con vínculo", () => {
+    expect(vista).toMatch(/objetivo\?\.esPrevia && <p[^>]*>\{TEXTOS_VISTA_VOLVER_F2\.lineaPrevia\}/);
+    expect(vista).toMatch(/vinculoPestel && <p[^>]*>\{TEXTOS_VISTA_VOLVER_F2\.avisoPestel\}/);
+    expect(panel).toMatch(/vinculoPestel=\{estado\.primera\?\.vinculoPestel === true\}/);
+  });
   it("2c-1: rótulo, marca propia y nota de la Versión 1 solo en la Fase 2; F1 y F3 conservan su línea", () => {
     expect(panel).toMatch(/fase === "exploracion" \? \(\s*<>\s*<p[^>]*>\{\[rotuloVersionF2\(f\), formatearFechaFila\(f\.en\)\]/);
     expect(panel).toMatch(/\{f\.quien\} · \{formatearFechaFila\(f\.en\)\}/);

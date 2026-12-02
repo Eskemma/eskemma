@@ -16,13 +16,15 @@ interface Props {
   estado: EstadoVolverF2;
   idTitulo: string;
   tituloRef: Ref<HTMLHeadingElement>;
+  /** 2c-2a: el proyecto tiene hoy vínculo de PESTEL (dato del lector). */
+  vinculoPestel: boolean;
   onCasilla: (marcada: boolean) => void;
   onConfirmar: () => void;
   onCancelar: () => void;
   onVerHistorial: () => void;
 }
 
-export default function VistaVolverF2({ estado, idTitulo, tituloRef, onCasilla, onConfirmar, onCancelar, onVerHistorial }: Props) {
+export default function VistaVolverF2({ estado, idTitulo, tituloRef, vinculoPestel, onCasilla, onConfirmar, onCancelar, onVerHistorial }: Props) {
   const { fase, objetivo, lineas, avisoHuella, mensajeError, copia, casilla, exito } = estado;
   const idAyuda = `${idTitulo}-ayuda-casilla`;
   const versionN = versionDelObjetivoF2(objetivo);
@@ -38,6 +40,8 @@ export default function VistaVolverF2({ estado, idTitulo, tituloRef, onCasilla, 
         <>
           {avisoHuella && <p role="status" className={CAJA_AVISO}>{TEXTOS_VISTA_VOLVER_F2.avisoHuella}</p>}
           <p className="text-sm text-black-eske dark:text-[#EAF2F8]">{TEXTOS_VISTA_VOLVER_F2.apertura(objetivo?.fechaTexto ?? null, versionN)}</p>
+          {objetivo?.esPrevia && <p className={`text-sm ${SECUNDARIO}`}>{TEXTOS_VISTA_VOLVER_F2.lineaPrevia}</p>}
+          {vinculoPestel && <p className={CAJA_AVISO}>{TEXTOS_VISTA_VOLVER_F2.avisoPestel}</p>}
           {lineas.length > 0 && (
             <ul className={`list-disc space-y-1 pl-5 text-sm ${SECUNDARIO}`}>
               {lineas.map((l) => <li key={l}>{l}</li>)}

@@ -19,7 +19,7 @@
 // continuidad). Un cambio entre las lecturas nunca produce una vigente equivocada.
 
 import type { Firestore } from "firebase-admin/firestore";
-import { idRevision } from "@/lib/versionado/registrar";
+import { idRevision, idVersion } from "@/lib/versionado/registrar";
 import {
   analizarContinuidad,
   clasificarEvento,
@@ -38,7 +38,7 @@ import { enAIso } from "./artefactosF2";
 import { detectarDeriva } from "./derivaVivo";
 import { puedeVerDetalleHistorial, puedeVerPanelHistorial, puedeVolverAVersion } from "./visibilidadHistorial";
 import { TEXTO_AVISO, detalleEnTexto, etiquetaArtefacto, textoQuien, tituloAccion } from "./textosHistorial";
-import { detalleF2, quienF2, tituloF2 } from "./textosHistorialF2";
+import { decidirPreviaF2, detalleF2, quienF2, tituloF2, versionDeFilaF2 } from "./textosHistorialF2";
 import type { CollaboratorRole } from "@/types/moddulo.types";
 
 type Doc = Record<string, unknown>;
@@ -125,6 +125,8 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
     }
   }
   const existentes = versionesExistentes(manifiesto);
+  // 2c-2a: del documento ya leído (0 lecturas extra).
+  const vinculoPestel = ((phases?.exploracion as Doc | undefined)?.linkedSource as Doc | undefined)?.kind === "T22";
 
   // 3) Una página de eventos (índice compuesto fase ASC + revisionN DESC; el cursor es revisionN).
   let consulta = refProyecto.collection("eventos").where("fase", "==", fase).orderBy("revisionN", "desc");
@@ -184,7 +186,18 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
       ? quienF2({ por, uidQueMira: uid, nombreColaborador, verDetalle })
       : textoQuien({ por, nombreColaborador, verDetalle });
 
+    const motivo = typeof data.motivo === "string" && data.motivo.length > 0 ? data.motivo : null;
+    const derivaAntes = Array.isArray(data.artefactosConDeriva) && data.artefactosConDeriva.length > 0;
+    // Sin puntero o en una fila posterior a la lectura no hay manifiesto que diga qué se conserva: no se afirma nada.
+    const previa = esF2 && punteroN !== null && !posterior
+      ? decidirPreviaF2({
+          versionFila: versionDeFilaF2({ artefactos }), derivaAntes, motivo, vinculoPestel,
+          previaId: idVersion("f2M1", 1), existentes,
+        })
+      : null;
+
     filas.push({
+      ...(previa ? { previa } : {}),
       revisionN: n,
       eventoId: d.id,
       en: enAIso(data.en),
@@ -192,10 +205,10 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
       tipo: typeof data.tipo === "string" ? data.tipo : "desconocido",
       titulo: esF2 ? tituloF2({ tipo: data.tipo, motivo: data.motivo }) : tituloAccion({ tipo: data.tipo, motivo: data.motivo, artefactos: nombres }),
       detalleTexto: !verDetalle ? null : esF2 ? detalleF2(data.detalle, nombres) : detalleEnTexto(data.detalle),
-      motivo: typeof data.motivo === "string" && data.motivo.length > 0 ? data.motivo : null,
+      motivo,
       artefactos,
       esVigente: punteroN !== null && n === punteroN,
-      derivaAntes: Array.isArray(data.artefactosConDeriva) && data.artefactosConDeriva.length > 0,
+      derivaAntes,
       posteriorALaLectura: posterior,
       recuperable: recuperabilidadDeEvento(idsDelEvento, existentes),
     });
@@ -238,6 +251,7 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
     respuesta: {
       fase,
       puedeVolver: puedeVolverAVersion(rol),
+      ...(fase === "exploracion" ? { vinculoPestel } : {}),
       totalCambios: punteroN ?? 0,
       vigente,
       filas,

@@ -6,11 +6,13 @@ import { describe, expect, it } from "vitest";
 import type { ArtefactoDeFila, FilaHistorial } from "@/lib/versionado/lectura";
 import { huellaMapaPESTEL } from "@/lib/moddulo/m1Huella";
 import { marcasDeFila } from "./estadoPanelHistorial";
-import { ariaBotonVolverF2, TEXTOS_VISTA_VOLVER_F2, versionDelObjetivoF2 } from "./estadoVolverF2";
+import {
+  ariaBotonVolverF2, claveBotonPreviaF2, claveBotonVolverF2, textoExitoVolverF2, TEXTOS_VISTA_VOLVER_F2, versionDelObjetivoF2,
+} from "./estadoVolverF2";
 import { elegirCopiaCandidata } from "./restaurarF2";
 import {
-  detalleF2, estadoCopiaF2, marcasDeFilaF2, notaVersion1F2, quienF2, rotuloVersionF2, tituloF2, TEXTO_COPIA_F2,
-  TEXTO_NOTA_VERSION_1, versionDeFilaF2,
+  decidirPreviaF2, destinoPreviaF2, detalleF2, estadoCopiaF2, marcasDeFilaF2, notaVersion1F2, quienF2, rotuloVersionF2,
+  tituloF2, TEXTO_BOTON_PREVIA, TEXTO_COPIA_F2, versionDeFilaF2,
 } from "./textosHistorialF2";
 import { versionDeIdF2 } from "./textosVolverF2";
 
@@ -119,10 +121,58 @@ describe("número de versión: si no se puede interpretar, se omite", () => {
 
 describe("nota de la Versión 1 y marca de la fila actual", () => {
   const dos = [art("f2M1", "f2M1__000002")];
-  it("la nota va solo en la fila de la Versión 2, y no si esa fila viene de un cambio sin registro", () => {
-    expect(notaVersion1F2(fila({ artefactos: dos }))).toBe(TEXTO_NOTA_VERSION_1);
-    expect(notaVersion1F2(fila())).toBeNull();
-    expect(notaVersion1F2(fila({ artefactos: dos, derivaAntes: true }))).toBeNull();
+  const previaId = "f2M1__000001";
+  const base = { versionFila: 2, derivaAntes: false, motivo: "aprobacion", vinculoPestel: false, previaId, existentes: new Set([previaId]) };
+  const disponible = { estado: "disponible", versionId: previaId };
+
+  it("solo en la fila de la Versión 2, y no si esa fila viene de un cambio sin registro", () => {
+    expect(decidirPreviaF2(base)).toEqual(disponible);
+    for (const versionFila of [null, 1, 3]) expect(decidirPreviaF2({ ...base, versionFila })).toBeNull();
+    expect(decidirPreviaF2({ ...base, derivaAntes: true })).toBeNull();
+  });
+  it("podada → no se conserva, con cualquier primer evento y vínculo", () => {
+    for (const motivo of ["aprobacion", "reapertura", "desvinculacion", null]) {
+      for (const vinculoPestel of [true, false]) {
+        expect(decidirPreviaF2({ ...base, motivo, vinculoPestel, existentes: new Set(["f2M1__000002"]) })).toEqual({ estado: "no_conservada" });
+      }
+    }
+  });
+  it("desvinculación sin vínculo de PESTEL → sin botón; con vínculo → se ofrece", () => {
+    expect(decidirPreviaF2({ ...base, motivo: "desvinculacion" })).toEqual({ estado: "sin_vinculo" });
+    expect(decidirPreviaF2({ ...base, motivo: "desvinculacion", vinculoPestel: true })).toEqual(disponible);
+  });
+  it("aprobación, reapertura y cualquier otro primer evento → se ofrece, con o sin vínculo", () => {
+    for (const motivo of ["aprobacion", "reapertura", "restauracion", null]) {
+      expect(decidirPreviaF2({ ...base, motivo })).toEqual(disponible);
+      expect(decidirPreviaF2({ ...base, motivo, vinculoPestel: true })).toEqual(disponible);
+    }
+  });
+  it("textos exactos y botón solo con permiso y previa disponible", () => {
+    expect(notaVersion1F2({ previa: { estado: "disponible", versionId: previaId } })).toBe(
+      "La Versión 1 es el análisis como estaba antes de empezar el historial. No tiene fecha ni autor registrados."
+    );
+    expect(notaVersion1F2({ previa: { estado: "no_conservada" } })).toBe("La Versión 1, el análisis como estaba antes de empezar el historial, ya no se conserva.");
+    expect(notaVersion1F2({ previa: { estado: "sin_vinculo" } })).toBe(
+      "La Versión 1 es el análisis como estaba antes de empezar el historial. Era un análisis de PESTEL, la app del Hub Centinela, y el proyecto ya no está vinculado, así que no se puede volver a ella desde aquí."
+    );
+    expect(notaVersion1F2({})).toBeNull();
+    expect(destinoPreviaF2({ previa: { estado: "disponible", versionId: previaId } }, true)).toBe(previaId);
+    expect(destinoPreviaF2({ previa: { estado: "disponible", versionId: previaId } }, false)).toBeNull();
+    for (const previa of [{ estado: "no_conservada" as const }, { estado: "sin_vinculo" as const }, undefined]) {
+      expect(destinoPreviaF2({ previa }, true)).toBeNull();
+    }
+    expect(TEXTO_BOTON_PREVIA).toBe("Volver a la Versión 1");
+    expect(claveBotonPreviaF2(4)).not.toBe(claveBotonVolverF2(4));
+  });
+  it("la vista de la Versión 1: apertura sin fecha, línea propia, éxito y aviso de PESTEL", () => {
+    expect(TEXTOS_VISTA_VOLVER_F2.apertura(null, 1)).toBe(
+      "Vas a volver a la Versión 1 del análisis. El análisis como está ahora no se borra: queda en el historial y puedes volver a él."
+    );
+    expect(TEXTOS_VISTA_VOLVER_F2.lineaPrevia).toBe("Es el análisis como estaba antes de empezar el historial: no se sabe cuándo ni quién lo hizo.");
+    expect(textoExitoVolverF2(null, null, 1)).toBe("Listo: volviste a la Versión 1 del análisis. El análisis quedó sin aprobar.");
+    expect(TEXTOS_VISTA_VOLVER_F2.avisoPestel).toBe(
+      "Volver cambia el análisis solo en Moddulo. En PESTEL, la app del Hub Centinela, no se actualiza nada."
+    );
   });
   it("en F2 la fila actual dice «★ Último cambio»; las demás marcas y las de F1/F3 no cambian", () => {
     const f = fila({ esVigente: true, derivaAntes: true });

@@ -2,7 +2,7 @@
 // `textosHistorial.ts`, que no se toca: el lector y el panel eligen estas funciones solo cuando la fase es `exploracion`.
 // Todo se calcula con datos que el lector ya tiene (0 lecturas extra) y se aplica al LEER: el historial guardado no cambia.
 
-import type { FilaHistorial } from "@/lib/versionado/lectura";
+import type { FilaHistorial, PreviaDeFila } from "@/lib/versionado/lectura";
 import { marcasDeFila, type MarcaFila } from "./estadoPanelHistorial";
 import { TEXTO_SIN_AUTORIA, detalleEnTexto } from "./textosHistorial";
 import { versionDeIdF2 } from "./textosVolverF2";
@@ -95,11 +95,44 @@ export function rotuloVersionF2(fila: Pick<FilaHistorial, "artefactos" | "motivo
   return fila.motivo === "desvinculacion" ? `Versión ${n} (sin análisis)` : `Versión ${n}`;
 }
 
-export const TEXTO_NOTA_VERSION_1 = "La Versión 1 es el análisis como estaba antes de empezar el historial. No tiene fila propia.";
+// ---- la Versión 1 (la «previa» del primer registro): no tiene fila; se informa en la fila de la Versión 2 ----
 
-/** La nota va en la fila de la Versión 2 (la primera que registra cualquier ruta). */
-export function notaVersion1F2(fila: Pick<FilaHistorial, "artefactos" | "derivaAntes">): string | null {
-  return versionDeFilaF2(fila) === 2 && !fila.derivaAntes ? TEXTO_NOTA_VERSION_1 : null;
+export const TEXTO_NOTA_PREVIA: Record<PreviaDeFila["estado"], string> = {
+  disponible: "La Versión 1 es el análisis como estaba antes de empezar el historial. No tiene fecha ni autor registrados.",
+  no_conservada: "La Versión 1, el análisis como estaba antes de empezar el historial, ya no se conserva.",
+  sin_vinculo:
+    "La Versión 1 es el análisis como estaba antes de empezar el historial. Era un análisis de PESTEL, la app del Hub Centinela, y el proyecto ya no está vinculado, así que no se puede volver a ella desde aquí.",
+};
+export const TEXTO_BOTON_PREVIA = "Volver a la Versión 1";
+
+/**
+ * Decisión del LECTOR (sin leer ninguna versión). Solo en la fila de la Versión 2 que no viene de un cambio sin registro:
+ *   · la previa ya no está entre las versiones conservadas → no se conserva;
+ *   · primer evento = desvinculación (solo actúa sobre PESTEL) y hoy no hay vínculo de PESTEL → volver contestaría
+ *     `sin_vinculo`: nota sin botón;
+ *   · en cualquier otro caso se ofrece; el servidor decide (aprobar y reabrir exigen que hubiera análisis).
+ */
+export function decidirPreviaF2(a: {
+  versionFila: number | null;
+  derivaAntes: boolean;
+  motivo: string | null;
+  vinculoPestel: boolean;
+  previaId: string;
+  existentes: ReadonlySet<string>;
+}): PreviaDeFila | null {
+  if (a.versionFila !== 2 || a.derivaAntes) return null;
+  if (!a.existentes.has(a.previaId)) return { estado: "no_conservada" };
+  if (a.motivo === "desvinculacion" && !a.vinculoPestel) return { estado: "sin_vinculo" };
+  return { estado: "disponible", versionId: a.previaId };
+}
+
+export function notaVersion1F2(fila: Pick<FilaHistorial, "previa">): string | null {
+  return fila.previa ? TEXTO_NOTA_PREVIA[fila.previa.estado] : null;
+}
+
+/** `versionId` del botón «Volver a la Versión 1», o null si no debe haberlo (también sin permiso de volver). */
+export function destinoPreviaF2(fila: Pick<FilaHistorial, "previa">, puedeVolver: boolean): string | null {
+  return puedeVolver === true && fila.previa?.estado === "disponible" ? fila.previa.versionId : null;
 }
 
 export const TEXTO_MARCA_VIGENTE_F2 = "★ Último cambio";

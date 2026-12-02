@@ -78,7 +78,14 @@ export const TEXTOS_VISTA_VOLVER_F2 = {
   noSePudoRevisar:
     "No se pudo revisar qué cambiaría esta vuelta. No se hizo ningún cambio. Cierra esta vista e inténtalo de nuevo.",
   motoresRecuperados: "Se recuperaron también los motores M2 a M5.",
+  /** 2c-2a: solo al volver a la Versión 1, que no tiene fecha ni autor. */
+  lineaPrevia: "Es el análisis como estaba antes de empezar el historial: no se sabe cuándo ni quién lo hizo.",
+  /** 2c-2a: en cualquier «volver» de un proyecto vinculado a PESTEL (la ruta nunca escribe nada en PESTEL). */
+  avisoPestel: "Volver cambia el análisis solo en Moddulo. En PESTEL, la app del Hub Centinela, no se actualiza nada.",
 } as const;
+
+/** Clave del botón «Volver a la Versión 1» (distinta de la del botón de la fila, para devolver el foco al suyo). */
+export const claveBotonPreviaF2 = (revisionN: number): string => `${revisionN}:${NOMBRE_ARTEFACTO_F2_M1}:previa`;
 
 /** Clave estable del botón de una fila (para devolverle el foco al cerrar la vista). */
 export const claveBotonVolverF2 = (revisionN: number): string => `${revisionN}:${NOMBRE_ARTEFACTO_F2_M1}`;
@@ -118,6 +125,8 @@ export interface ObjetivoVolverF2 {
   versionId: string;
   /** Fecha de la FILA ya formateada por el panel (`formatearFechaFila`); null = sin fecha legible. */
   fechaTexto: string | null;
+  /** 2c-2a: es la Versión 1 (anterior al historial). */
+  esPrevia?: boolean;
 }
 
 /** La copia de los motores que la pregunta ofrece recuperar (la más reciente que corresponde a esa versión). */

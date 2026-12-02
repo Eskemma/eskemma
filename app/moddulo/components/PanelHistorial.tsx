@@ -14,10 +14,10 @@ import {
 } from "@/lib/moddulo/versionado/estadoPanelHistorial";
 import { claveBotonVolver, debeEnfocarTituloVista, destinosVolverDeFila, dondeVuelveFocoVolver, fechaTextoDeFila, TEXTOS_VISTA_VOLVER, type DestinoVolver, type EstadoVolver, type FaseVolver, type ObjetivoVolver } from "@/lib/moddulo/versionado/estadoVolver";
 import {
-  ariaBotonVolverF2, claveBotonVolverF2, destinosVolverF2DeFila, TEXTOS_VISTA_VOLVER_F2, type EstadoVolverF2, type ObjetivoVolverF2,
+  ariaBotonVolverF2, claveBotonPreviaF2, claveBotonVolverF2, destinosVolverF2DeFila, TEXTOS_VISTA_VOLVER_F2, type EstadoVolverF2, type ObjetivoVolverF2,
 } from "@/lib/moddulo/versionado/estadoVolverF2";
 import { formatearFechaFila } from "@/lib/moddulo/versionado/textosHistorial";
-import { marcasDeFilaF2, notaVersion1F2, rotuloVersionF2, versionDeFilaF2 } from "@/lib/moddulo/versionado/textosHistorialF2";
+import { destinoPreviaF2, marcasDeFilaF2, notaVersion1F2, rotuloVersionF2, TEXTO_BOTON_PREVIA, versionDeFilaF2 } from "@/lib/moddulo/versionado/textosHistorialF2";
 import { BOTON, CAJA_AVISO, CAJA_ERROR, ENFOCABLES, FOCO, SECUNDARIO, TEXTO_PROCESO } from "./estilosPanel";
 import VistaVolver from "./VistaVolver";
 import VistaVolverF2 from "./VistaVolverF2";
@@ -212,6 +212,7 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
               estado={volverF2.estado}
               idTitulo={idVista}
               tituloRef={vistaTituloRef}
+              vinculoPestel={estado.primera?.vinculoPestel === true}
               onCasilla={volverF2.onCasilla}
               onConfirmar={volverF2.onConfirmar}
               onCancelar={volverF2.onCancelar}
@@ -274,7 +275,6 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
                     <ul className="mt-1 space-y-0.5">
                       {(fase === "exploracion" ? marcasDeFilaF2(f) : marcasDeFila(f)).map((m) => <li key={m.clave} className={`text-sm ${MARCA_CLASE[m.clave]}`}>{m.texto}</li>)}
                     </ul>
-                    {fase === "exploracion" && notaVersion1F2(f) && <p className={`mt-1 text-sm ${SECUNDARIO}`}>{notaVersion1F2(f)}</p>}
                     {puedeVolver && volver && destinosVolverDeFila(f, puedeVolver).map((d: DestinoVolver) => (
                       <button
                         key={d.artefacto.nombre}
@@ -298,6 +298,19 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
                         {TEXTOS_VISTA_VOLVER_F2.botonFila}
                       </button>
                     ))}
+                    {/* La Versión 1 va DESPUÉS del botón de la fila: nota y, si se puede, su propio botón. */}
+                    {fase === "exploracion" && notaVersion1F2(f) && <p className={`mt-2 text-sm ${SECUNDARIO}`}>{notaVersion1F2(f)}</p>}
+                    {puedeVolverF2 && volverF2 && destinoPreviaF2(f, puedeVolverF2) && (
+                      <button
+                        type="button"
+                        data-volver-clave={claveBotonPreviaF2(f.revisionN)}
+                        aria-label={TEXTO_BOTON_PREVIA}
+                        onClick={() => volverF2.onAbrir({ versionId: destinoPreviaF2(f, puedeVolverF2) as string, fechaTexto: null, esPrevia: true }, claveBotonPreviaF2(f.revisionN))}
+                        className={`${BOTON} mt-2`}
+                      >
+                        {TEXTO_BOTON_PREVIA}
+                      </button>
+                    )}
                     {renderAcciones?.(f)}
                   </li>
                 ))}

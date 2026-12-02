@@ -1,0 +1,232 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`lector sin cambios (exploracion) > filas, claves de la respuesta y lecturas 1`] = `
+{
+  "avisos": [],
+  "contadores": {
+    "borrados": 0,
+    "escrituras": 0,
+    "lecturas": 4,
+  },
+  "faltantes": [],
+  "faltantesTotal": 0,
+  "fase": "exploracion",
+  "filas": [
+    {
+      "artefactos": [
+        {
+          "etiqueta": "Análisis de la Fase 2",
+          "nombre": "f2M1",
+          "recuperable": "completo",
+          "versionId": "f2M1__000003",
+          "vigente": true,
+        },
+      ],
+      "derivaAntes": false,
+      "detalleTexto": null,
+      "en": "2026-11-01T10:02:00.000Z",
+      "esVigente": true,
+      "eventoId": "e2",
+      "motivo": "desvinculacion",
+      "posteriorALaLectura": false,
+      "quien": "Tú",
+      "recuperable": "completo",
+      "revisionN": 2,
+      "tipo": "ajuste_manual",
+      "titulo": "Análisis de PESTEL, la app del Hub Centinela, desvinculado",
+    },
+    {
+      "artefactos": [
+        {
+          "etiqueta": "Análisis de la Fase 2",
+          "nombre": "f2M1",
+          "recuperable": "completo",
+          "versionId": "f2M1__000002",
+          "vigente": false,
+        },
+      ],
+      "derivaAntes": false,
+      "detalleTexto": null,
+      "en": "2026-11-01T10:01:00.000Z",
+      "esVigente": false,
+      "eventoId": "e1",
+      "motivo": "aprobacion",
+      "posteriorALaLectura": false,
+      "quien": "Tú",
+      "recuperable": "completo",
+      "revisionN": 1,
+      "tipo": "ajuste_manual",
+      "titulo": "Análisis aprobado",
+    },
+  ],
+  "puedeVolver": true,
+  "siguienteCursor": null,
+  "totalCambios": 2,
+  "vigente": {
+    "artefactos": [
+      {
+        "derivaDetectada": null,
+        "etiqueta": "Análisis de la Fase 2",
+        "n": 3,
+        "nombre": "f2M1",
+        "versionVigenteId": "f2M1__000003",
+      },
+    ],
+    "revisionN": 2,
+  },
+}
+`;
+
+exports[`lector sin cambios (investigacion) > filas, claves de la respuesta y lecturas 1`] = `
+{
+  "avisos": [],
+  "contadores": {
+    "borrados": 0,
+    "escrituras": 0,
+    "lecturas": 4,
+  },
+  "faltantes": [],
+  "faltantesTotal": 0,
+  "fase": "investigacion",
+  "filas": [
+    {
+      "artefactos": [
+        {
+          "etiqueta": "Resultado de investigación",
+          "nombre": "f3Resultado:r1",
+          "recuperable": "completo",
+          "versionId": "f3Resultado:r1__000003",
+          "vigente": true,
+        },
+      ],
+      "derivaAntes": false,
+      "detalleTexto": null,
+      "en": "2026-11-01T10:02:00.000Z",
+      "esVigente": true,
+      "eventoId": "e2",
+      "motivo": "desvinculacion",
+      "posteriorALaLectura": false,
+      "quien": "Raúl",
+      "recuperable": "completo",
+      "revisionN": 2,
+      "tipo": "ajuste_manual",
+      "titulo": "Desvinculó el análisis de PESTEL, la app del Hub Centinela",
+    },
+    {
+      "artefactos": [
+        {
+          "etiqueta": "Resultado de investigación",
+          "nombre": "f3Resultado:r1",
+          "recuperable": "completo",
+          "versionId": "f3Resultado:r1__000002",
+          "vigente": false,
+        },
+      ],
+      "derivaAntes": false,
+      "detalleTexto": null,
+      "en": "2026-11-01T10:01:00.000Z",
+      "esVigente": false,
+      "eventoId": "e1",
+      "motivo": "aprobacion",
+      "posteriorALaLectura": false,
+      "quien": "Raúl",
+      "recuperable": "completo",
+      "revisionN": 1,
+      "tipo": "ajuste_manual",
+      "titulo": "Aprobó un resultado de investigación",
+    },
+  ],
+  "puedeVolver": true,
+  "siguienteCursor": null,
+  "totalCambios": 2,
+  "vigente": {
+    "artefactos": [
+      {
+        "derivaDetectada": null,
+        "etiqueta": "Resultado de investigación",
+        "n": 3,
+        "nombre": "f3Resultado:r1",
+        "versionVigenteId": "f3Resultado:r1__000003",
+      },
+    ],
+    "revisionN": 2,
+  },
+}
+`;
+
+exports[`lector sin cambios (proposito) > filas, claves de la respuesta y lecturas 1`] = `
+{
+  "avisos": [],
+  "contadores": {
+    "borrados": 0,
+    "escrituras": 0,
+    "lecturas": 4,
+  },
+  "faltantes": [],
+  "faltantesTotal": 0,
+  "fase": "proposito",
+  "filas": [
+    {
+      "artefactos": [
+        {
+          "etiqueta": "Resultado de investigación",
+          "nombre": "f3Resultado:r1",
+          "recuperable": "completo",
+          "versionId": "f3Resultado:r1__000003",
+          "vigente": true,
+        },
+      ],
+      "derivaAntes": false,
+      "detalleTexto": null,
+      "en": "2026-11-01T10:02:00.000Z",
+      "esVigente": true,
+      "eventoId": "e2",
+      "motivo": "desvinculacion",
+      "posteriorALaLectura": false,
+      "quien": "Raúl",
+      "recuperable": "completo",
+      "revisionN": 2,
+      "tipo": "ajuste_manual",
+      "titulo": "Desvinculó el análisis de PESTEL, la app del Hub Centinela",
+    },
+    {
+      "artefactos": [
+        {
+          "etiqueta": "Resultado de investigación",
+          "nombre": "f3Resultado:r1",
+          "recuperable": "completo",
+          "versionId": "f3Resultado:r1__000002",
+          "vigente": false,
+        },
+      ],
+      "derivaAntes": false,
+      "detalleTexto": null,
+      "en": "2026-11-01T10:01:00.000Z",
+      "esVigente": false,
+      "eventoId": "e1",
+      "motivo": "aprobacion",
+      "posteriorALaLectura": false,
+      "quien": "Raúl",
+      "recuperable": "completo",
+      "revisionN": 1,
+      "tipo": "ajuste_manual",
+      "titulo": "Aprobó un resultado de investigación",
+    },
+  ],
+  "puedeVolver": true,
+  "siguienteCursor": null,
+  "totalCambios": 2,
+  "vigente": {
+    "artefactos": [
+      {
+        "derivaDetectada": null,
+        "etiqueta": "Resultado de investigación",
+        "n": 3,
+        "nombre": "f3Resultado:r1",
+        "versionVigenteId": "f3Resultado:r1__000003",
+      },
+    ],
+    "revisionN": 2,
+  },
+}
+`;
