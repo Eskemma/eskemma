@@ -38,6 +38,7 @@ import { enAIso } from "./artefactosF2";
 import { detectarDeriva } from "./derivaVivo";
 import { puedeVerDetalleHistorial, puedeVerPanelHistorial, puedeVolverAVersion } from "./visibilidadHistorial";
 import { TEXTO_AVISO, detalleEnTexto, etiquetaArtefacto, textoQuien, tituloAccion } from "./textosHistorial";
+import { detalleF2, quienF2, tituloF2 } from "./textosHistorialF2";
 import type { CollaboratorRole } from "@/types/moddulo.types";
 
 type Doc = Record<string, unknown>;
@@ -176,11 +177,12 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
       };
     });
     const por = typeof data.por === "string" && data.por.length > 0 ? data.por : null;
-    const quien = textoQuien({
-      por,
-      nombreColaborador: colaboradores.find((x) => x.uid === por)?.displayName,
-      verDetalle,
-    });
+    // 2c-1: la Fase 2 tiene textos propios; F1 y F3 usan los de siempre.
+    const esF2 = fase === "exploracion";
+    const nombreColaborador = colaboradores.find((x) => x.uid === por)?.displayName;
+    const quien = esF2
+      ? quienF2({ por, uidQueMira: uid, nombreColaborador, verDetalle })
+      : textoQuien({ por, nombreColaborador, verDetalle });
 
     filas.push({
       revisionN: n,
@@ -188,8 +190,8 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
       en: enAIso(data.en),
       quien,
       tipo: typeof data.tipo === "string" ? data.tipo : "desconocido",
-      titulo: tituloAccion({ tipo: data.tipo, motivo: data.motivo, artefactos: nombres }),
-      detalleTexto: verDetalle ? detalleEnTexto(data.detalle) : null,
+      titulo: esF2 ? tituloF2({ tipo: data.tipo, motivo: data.motivo }) : tituloAccion({ tipo: data.tipo, motivo: data.motivo, artefactos: nombres }),
+      detalleTexto: !verDetalle ? null : esF2 ? detalleF2(data.detalle, nombres) : detalleEnTexto(data.detalle),
       motivo: typeof data.motivo === "string" && data.motivo.length > 0 ? data.motivo : null,
       artefactos,
       esVigente: punteroN !== null && n === punteroN,

@@ -14,9 +14,10 @@ import {
 } from "@/lib/moddulo/versionado/estadoPanelHistorial";
 import { claveBotonVolver, debeEnfocarTituloVista, destinosVolverDeFila, dondeVuelveFocoVolver, fechaTextoDeFila, TEXTOS_VISTA_VOLVER, type DestinoVolver, type EstadoVolver, type FaseVolver, type ObjetivoVolver } from "@/lib/moddulo/versionado/estadoVolver";
 import {
-  claveBotonVolverF2, destinosVolverF2DeFila, TEXTOS_VISTA_VOLVER_F2, type EstadoVolverF2, type ObjetivoVolverF2,
+  ariaBotonVolverF2, claveBotonVolverF2, destinosVolverF2DeFila, TEXTOS_VISTA_VOLVER_F2, type EstadoVolverF2, type ObjetivoVolverF2,
 } from "@/lib/moddulo/versionado/estadoVolverF2";
 import { formatearFechaFila } from "@/lib/moddulo/versionado/textosHistorial";
+import { marcasDeFilaF2, notaVersion1F2, rotuloVersionF2, versionDeFilaF2 } from "@/lib/moddulo/versionado/textosHistorialF2";
 import { BOTON, CAJA_AVISO, CAJA_ERROR, ENFOCABLES, FOCO, SECUNDARIO, TEXTO_PROCESO } from "./estilosPanel";
 import VistaVolver from "./VistaVolver";
 import VistaVolverF2 from "./VistaVolverF2";
@@ -261,11 +262,19 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
                 {panel.filas.map((f) => (
                   <li key={f.revisionN} className="border-b border-gray-eske-20 pb-3 last:border-b-0 dark:border-white/10">
                     <p className="text-sm font-medium text-black-eske dark:text-[#EAF2F8]">{f.titulo}</p>
-                    <p className={`text-sm ${SECUNDARIO}`}>{f.quien} · {formatearFechaFila(f.en)}</p>
+                    {fase === "exploracion" ? (
+                      <>
+                        <p className={`text-sm ${SECUNDARIO}`}>{[rotuloVersionF2(f), formatearFechaFila(f.en)].filter(Boolean).join(" · ")}</p>
+                        <p className={`text-sm ${SECUNDARIO}`}>{f.quien}</p>
+                      </>
+                    ) : (
+                      <p className={`text-sm ${SECUNDARIO}`}>{f.quien} · {formatearFechaFila(f.en)}</p>
+                    )}
                     {f.detalleTexto && <p className={`text-sm ${SECUNDARIO}`}>{f.detalleTexto}</p>}
                     <ul className="mt-1 space-y-0.5">
-                      {marcasDeFila(f).map((m) => <li key={m.clave} className={`text-sm ${MARCA_CLASE[m.clave]}`}>{m.texto}</li>)}
+                      {(fase === "exploracion" ? marcasDeFilaF2(f) : marcasDeFila(f)).map((m) => <li key={m.clave} className={`text-sm ${MARCA_CLASE[m.clave]}`}>{m.texto}</li>)}
                     </ul>
+                    {fase === "exploracion" && notaVersion1F2(f) && <p className={`mt-1 text-sm ${SECUNDARIO}`}>{notaVersion1F2(f)}</p>}
                     {puedeVolver && volver && destinosVolverDeFila(f, puedeVolver).map((d: DestinoVolver) => (
                       <button
                         key={d.artefacto.nombre}
@@ -282,6 +291,7 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
                         key={d.artefacto.nombre}
                         type="button"
                         data-volver-clave={claveBotonVolverF2(f.revisionN)}
+                        aria-label={ariaBotonVolverF2(versionDeFilaF2(f), fechaTextoDeFila(f.en))}
                         onClick={() => volverF2.onAbrir({ versionId: d.versionId, fechaTexto: fechaTextoDeFila(f.en) }, claveBotonVolverF2(f.revisionN))}
                         className={`${BOTON} mt-2`}
                       >

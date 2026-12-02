@@ -23,12 +23,30 @@
 
 import { decidirReemplazoAnalisis, TEXTOS_VOLVER_F2, type RespuestaGuardado } from "@/lib/moddulo/guardadoHonesto";
 import { conPunto, fechaTextoDeFila } from "@/lib/moddulo/versionado/estadoVolver";
-import { TEXTO_EXITO_COPIA_CON_FECHA, TEXTO_EXITO_COPIA_SIN_FECHA } from "@/lib/moddulo/versionado/textosVolverF2";
+import { TEXTO_EXITO_COPIA_CON_FECHA, TEXTO_EXITO_COPIA_SIN_FECHA, versionDeIdF2 } from "@/lib/moddulo/versionado/textosVolverF2";
 import type { ArtefactoDeFila, FilaHistorial } from "@/lib/versionado/lectura";
 
 export const NOMBRE_ARTEFACTO_F2_M1 = "f2M1";
 /** `motivo` (código interno del evento) de «Desvincular»: su versión f2M1 es la «sin M1», que la ruta nunca restaura. */
 export const MOTIVO_DESVINCULACION = "desvinculacion";
+
+/** «la Versión 3 del análisis, del …»; sin número, «la versión del análisis del …»; sin nada, «una versión anterior…». */
+function nombreVersionF2(versionN: number | null, fechaTexto: string | null): string {
+  if (versionN !== null) return `la Versión ${versionN} del análisis${fechaTexto ? `, del ${fechaTexto}` : ""}`;
+  return fechaTexto ? `la versión del análisis del ${fechaTexto}` : "una versión anterior del análisis";
+}
+
+/**
+ * `aria-label` del botón de la fila; empieza SIEMPRE con el texto visible (WCAG 2.5.3, etiqueta en el nombre). Sin número
+ * ni fecha se omite (queda el texto visible).
+ */
+export function ariaBotonVolverF2(versionN: number | null, fechaTexto: string | null): string | undefined {
+  if (versionN !== null) return `Volver a esta versión: Versión ${versionN}${fechaTexto ? `, del ${fechaTexto}` : ""}`;
+  return fechaTexto ? `Volver a esta versión, del ${fechaTexto}` : undefined;
+}
+
+/** Número de la versión a la que se quiere volver (sale del `versionId` del objetivo). */
+export const versionDelObjetivoF2 = (objetivo: { versionId: string } | null): number | null => versionDeIdF2(objetivo?.versionId);
 
 export const TEXTOS_VISTA_VOLVER_F2 = {
   botonFila: "Volver a esta versión",
@@ -40,14 +58,22 @@ export const TEXTOS_VISTA_VOLVER_F2 = {
   cerrar: "Cerrar",
   verHistorial: "Ver el historial",
   avisoHuella: TEXTOS_VOLVER_F2.huellaVencida,
-  /** Etiqueta de la casilla; la fecha de la copia la formatea el cliente. Sin fecha legible se omite el «del …». */
-  casilla: (fechaCopiaTexto: string | null): string =>
-    fechaCopiaTexto ? `Recuperar también los motores (copia del ${fechaCopiaTexto})` : "Recuperar también los motores",
+  /**
+   * Etiqueta de la casilla; la fecha de la copia la formatea el cliente. «generados con el análisis de la Versión N» es
+   * cierto por la regla del servidor: `elegirCopiaCandidata` (`restaurarF2.ts`) solo ofrece la copia cuyo `m1Huella` es la
+   * huella del mapa de ESA versión (`f2/m1/volver/route.casilla.test.ts`). Lo que no se conozca se omite.
+   */
+  casilla: (fechaCopiaTexto: string | null, versionN: number | null): string => {
+    const base = versionN === null
+      ? "Recuperar también los motores"
+      : `Recuperar también los motores generados con el análisis de la Versión ${versionN}`;
+    return fechaCopiaTexto ? `${base} (copia del ${fechaCopiaTexto})` : base;
+  },
   ayudaCasilla: "Vuelve a poner los motores M2 a M5 con los que se generaron esa versión del análisis y sus aprobaciones.",
-  /** Frase de apertura; la fecha es la de la FILA del panel, ya formateada. Sin fecha dice «una versión anterior». */
-  apertura: (fechaTexto: string | null): string => {
+  /** Frase de apertura; número y fecha son los de la FILA del panel. Lo que no se conozca se omite. */
+  apertura: (fechaTexto: string | null, versionN: number | null): string => {
     const resto = "El análisis como está ahora no se borra: queda en el historial y puedes volver a él.";
-    return `${conPunto(fechaTexto ? `Vas a volver a la versión del análisis del ${fechaTexto}` : "Vas a volver a una versión anterior del análisis")} ${resto}`;
+    return `${conPunto(`Vas a volver a ${nombreVersionF2(versionN, fechaTexto)}`)} ${resto}`;
   },
   noSePudoRevisar:
     "No se pudo revisar qué cambiaría esta vuelta. No se hizo ningún cambio. Cierra esta vista e inténtalo de nuevo.",
@@ -293,8 +319,8 @@ export function cuerpoPeticionVolverF2(projectId: string, p: PeticionVolverF2): 
  * guardada usa las plantillas del servidor (con la fecha formateada aquí, o la variante sin fecha); sin copia guardada no
  * menciona copia; con `motoresRecuperados`, una frase de que se recuperaron.
  */
-export function textoExitoVolverF2(fechaFilaTexto: string | null, exito: ExitoVolverF2 | null): string {
-  const base = `${conPunto(`Listo: volviste a ${fechaFilaTexto ? `la versión del análisis del ${fechaFilaTexto}` : "una versión anterior del análisis"}`)} El análisis quedó sin aprobar.`;
+export function textoExitoVolverF2(fechaFilaTexto: string | null, exito: ExitoVolverF2 | null, versionN: number | null): string {
+  const base = `${conPunto(`Listo: volviste a ${nombreVersionF2(versionN, fechaFilaTexto)}`)} El análisis quedó sin aprobar.`;
   const partes = [base];
   if (exito?.motoresRecuperados) partes.push(TEXTOS_VISTA_VOLVER_F2.motoresRecuperados);
   if (exito?.copiaGuardada) {

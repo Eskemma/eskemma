@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ariaBotonVolverF2, TEXTOS_VISTA_VOLVER_F2 } from "@/lib/moddulo/versionado/estadoVolverF2";
 
 const RAIZ = join(__dirname, "..", "..", "..");
 const leer = (rel: string) => readFileSync(join(RAIZ, rel), "utf8");
@@ -90,7 +91,26 @@ describe("la vista de F2: casilla accesible y sin reintento a ciegas", () => {
     for (const b of botones) expect(b).toMatch(/\$\{BOTON\}|BOTON\b/);
   });
   it("el éxito se compone con `textoExitoVolverF2` y la fecha de la fila (no se arma texto aquí)", () => {
-    expect(vista).toMatch(/textoExitoVolverF2\(objetivo\?\.fechaTexto \?\? null, exito\)/);
+    expect(vista).toMatch(/textoExitoVolverF2\(objetivo\?\.fechaTexto \?\? null, exito, versionN\)/);
+  });
+  it("2c-1: el número de versión sale del `versionId` del objetivo y llega a la apertura, la casilla y el éxito; el botón lleva `aria-label`", () => {
+    expect(vista).toMatch(/const versionN = versionDelObjetivoF2\(objetivo\);/);
+    expect(vista).toMatch(/apertura\(objetivo\?\.fechaTexto \?\? null, versionN\)/);
+    expect(vista).toMatch(/casilla\(fechaTextoDeFila\(copia\.en\), versionN\)/);
+    expect(panel).toMatch(/aria-label=\{ariaBotonVolverF2\(versionDeFilaF2\(f\), fechaTextoDeFila\(f\.en\)\)\}/);
+  });
+  it("2c-1: el `aria-label` empieza con el texto visible del botón (WCAG 2.5.3)", () => {
+    expect(panel).toMatch(/\{TEXTOS_VISTA_VOLVER_F2\.botonFila\}/);
+    for (const [n, f] of [[3, "hoy"], [3, null], [null, "hoy"]] as const) {
+      expect(ariaBotonVolverF2(n, f)?.startsWith(TEXTOS_VISTA_VOLVER_F2.botonFila)).toBe(true);
+    }
+    expect(ariaBotonVolverF2(null, null)).toBeUndefined();
+  });
+  it("2c-1: rótulo, marca propia y nota de la Versión 1 solo en la Fase 2; F1 y F3 conservan su línea", () => {
+    expect(panel).toMatch(/fase === "exploracion" \? \(\s*<>\s*<p[^>]*>\{\[rotuloVersionF2\(f\), formatearFechaFila\(f\.en\)\]/);
+    expect(panel).toMatch(/\{f\.quien\} · \{formatearFechaFila\(f\.en\)\}/);
+    expect(panel).toMatch(/\(fase === "exploracion" \? marcasDeFilaF2\(f\) : marcasDeFila\(f\)\)/);
+    expect(panel).toMatch(/fase === "exploracion" && notaVersion1F2\(f\)/);
   });
 });
 

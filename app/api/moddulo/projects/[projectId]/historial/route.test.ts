@@ -130,7 +130,7 @@ describe("respuesta", () => {
     expect(c.fase).toBe("exploracion");
     expect(c.filas.map((f: { revisionN: number }) => f.revisionN)).toEqual([3, 2]);
     expect(c.siguienteCursor).toBe(2);
-    expect(c.filas[0]).toMatchObject({ titulo: "Aprobó el análisis de la Fase 2", quien: "Raúl", esVigente: true });
+    expect(c.filas[0]).toMatchObject({ titulo: "Análisis aprobado", quien: "Tú", esVigente: true });
   });
   it("el cursor trae las revisiones menores", async () => {
     const c = await (await pedir("?fase=exploracion&limite=2&cursor=2")).json();

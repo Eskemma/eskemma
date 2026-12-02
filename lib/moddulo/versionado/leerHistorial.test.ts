@@ -163,7 +163,7 @@ describe("«Sin autoría registrada», nombres y roles", () => {
     db.seed(`${P}/eventos/e3`, evento("exploracion", 3, { por: "ya-no-colabora" }));
     db.seed(`${P}/eventos/e4`, (() => { const e = evento("exploracion", 4); delete e.por; return e; })());
     const r = await ok();
-    expect(r.filas.map((f) => f.quien)).toEqual(["Sin autoría registrada", "Alguien del equipo", "Ana", "Sin autoría registrada"]);
+    expect(r.filas.map((f) => f.quien)).toEqual(["Sin autoría registrada", "Autor sin nombre registrado", "Ana", "Sin autoría registrada"]);
   });
 
   it.each(["owner", "co-consultant", "analyst", "client"] as const)("el rol %s ve el historial (con nombres y detalle)", async (rol) => {
@@ -171,8 +171,8 @@ describe("«Sin autoría registrada», nombres y roles", () => {
     const uid = { owner: "u1", "co-consultant": "u2", analyst: "u3", client: "u4" }[rol];
     db.seed(`${P}/eventos/e1`, evento("exploracion", 1, { detalle: { borradorDescartado: true, motoresAprobadosDescartados: ["M2"] } }));
     const r = await ok({ uid });
-    expect(r.filas[0].quien).toBe("Raúl");
-    expect(r.filas[0].detalleTexto).toBe("Se descartaron el borrador de los motores y 1 motor aprobado.");
+    expect(r.filas[0].quien).toBe(rol === "owner" ? "Tú" : "Raúl");
+    expect(r.filas[0].detalleTexto).toBe("Se descartaron el borrador de los motores y 1 motor aprobado. No se guardó copia de esos motores.");
   });
 
   it("proyecto inexistente, en la papelera y de otro (no colaborador): el MISMO resultado", async () => {
@@ -480,8 +480,8 @@ describe("integración con el registrador REAL (la forma de lo que escribe produ
 
     const r = await ok();
     expect(r.totalCambios).toBe(2);
-    expect(r.filas.map((f) => f.titulo)).toEqual(["Volvió a abrir el análisis de la Fase 2 para revisarlo", "Aprobó el análisis de la Fase 2"]);
-    expect(r.filas.map((f) => f.quien)).toEqual(["Ana", "Raúl"]);
+    expect(r.filas.map((f) => f.titulo)).toEqual(["Análisis reabierto para revisarlo", "Análisis aprobado"]);
+    expect(r.filas.map((f) => f.quien)).toEqual(["Ana", "Tú"]);
     expect(r.filas[0]).toMatchObject({ esVigente: true, recuperable: "completo" });
     expect(r.filas.every((f) => f.en !== null)).toBe(true);
     expect(r.vigente?.artefactos[0]).toMatchObject({ nombre: "f2M1", derivaDetectada: false });

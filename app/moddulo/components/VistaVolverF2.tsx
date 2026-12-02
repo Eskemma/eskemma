@@ -7,7 +7,7 @@
 
 import type { Ref } from "react";
 import {
-  ofreceCasillaF2, ofreceConfirmarF2, ofreceVerHistorialF2, textoExitoVolverF2, TEXTOS_VISTA_VOLVER_F2, type EstadoVolverF2,
+  ofreceCasillaF2, ofreceConfirmarF2, ofreceVerHistorialF2, textoExitoVolverF2, TEXTOS_VISTA_VOLVER_F2, versionDelObjetivoF2, type EstadoVolverF2,
 } from "@/lib/moddulo/versionado/estadoVolverF2";
 import { fechaTextoDeFila } from "@/lib/moddulo/versionado/estadoVolver";
 import { BOTON, CAJA_AVISO, CAJA_ERROR, FOCO, SECUNDARIO, TEXTO_PROCESO } from "./estilosPanel";
@@ -25,6 +25,7 @@ interface Props {
 export default function VistaVolverF2({ estado, idTitulo, tituloRef, onCasilla, onConfirmar, onCancelar, onVerHistorial }: Props) {
   const { fase, objetivo, lineas, avisoHuella, mensajeError, copia, casilla, exito } = estado;
   const idAyuda = `${idTitulo}-ayuda-casilla`;
+  const versionN = versionDelObjetivoF2(objetivo);
   return (
     <section className="space-y-3">
       <h2 id={idTitulo} ref={tituloRef} tabIndex={-1} className="text-base font-bold text-black-eske outline-none dark:text-[#EAF2F8]">
@@ -36,7 +37,7 @@ export default function VistaVolverF2({ estado, idTitulo, tituloRef, onCasilla, 
       {(fase === "confirmando" || fase === "volviendo") && (
         <>
           {avisoHuella && <p role="status" className={CAJA_AVISO}>{TEXTOS_VISTA_VOLVER_F2.avisoHuella}</p>}
-          <p className="text-sm text-black-eske dark:text-[#EAF2F8]">{TEXTOS_VISTA_VOLVER_F2.apertura(objetivo?.fechaTexto ?? null)}</p>
+          <p className="text-sm text-black-eske dark:text-[#EAF2F8]">{TEXTOS_VISTA_VOLVER_F2.apertura(objetivo?.fechaTexto ?? null, versionN)}</p>
           {lineas.length > 0 && (
             <ul className={`list-disc space-y-1 pl-5 text-sm ${SECUNDARIO}`}>
               {lineas.map((l) => <li key={l}>{l}</li>)}
@@ -55,7 +56,7 @@ export default function VistaVolverF2({ estado, idTitulo, tituloRef, onCasilla, 
               aria-describedby={idAyuda}
               className={`mt-0.5 h-5 w-5 shrink-0 accent-bluegreen-eske ${FOCO}`}
             />
-            <span>{TEXTOS_VISTA_VOLVER_F2.casilla(fechaTextoDeFila(copia.en))}</span>
+            <span>{TEXTOS_VISTA_VOLVER_F2.casilla(fechaTextoDeFila(copia.en), versionN)}</span>
           </label>
           <p id={idAyuda} className={`pl-8 text-sm ${SECUNDARIO}`}>{TEXTOS_VISTA_VOLVER_F2.ayudaCasilla}</p>
         </div>
@@ -64,7 +65,7 @@ export default function VistaVolverF2({ estado, idTitulo, tituloRef, onCasilla, 
       {fase === "volviendo" && <p role="status" className={TEXTO_PROCESO}>{TEXTOS_VISTA_VOLVER_F2.volviendo}</p>}
 
       {fase === "exito" && (
-        <p role="status" className="text-sm text-black-eske dark:text-[#EAF2F8]">{textoExitoVolverF2(objetivo?.fechaTexto ?? null, exito)}</p>
+        <p role="status" className="text-sm text-black-eske dark:text-[#EAF2F8]">{textoExitoVolverF2(objetivo?.fechaTexto ?? null, exito, versionN)}</p>
       )}
 
       {fase === "error" && mensajeError && <p role="alert" className={CAJA_ERROR}>{mensajeError}</p>}

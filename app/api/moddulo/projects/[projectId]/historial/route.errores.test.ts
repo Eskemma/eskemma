@@ -105,8 +105,8 @@ describe("la visibilidad se endurece en UNA función", () => {
   it("si `puedeVerDetalleHistorial(client)` pasa a false → ve las filas pero sin nombres ni detalle", async () => {
     vis.detalle = (r) => r !== "client";
     const c = await (await pedir()).json();
-    expect(c.filas[0].quien).toBe("Alguien del equipo");
+    expect(c.filas[0].quien).toBe("Nombre no visible");
     expect(c.filas[0].detalleTexto).toBeNull();
-    expect(c.filas[0].titulo).toBe("Desvinculó el análisis de PESTEL, la app del Hub Centinela");
+    expect(c.filas[0].titulo).toBe("Análisis de PESTEL, la app del Hub Centinela, desvinculado");
   });
 });

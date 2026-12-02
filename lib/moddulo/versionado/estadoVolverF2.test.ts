@@ -265,24 +265,31 @@ describe("cuerpo de la petición", () => {
 });
 
 describe("textos: apertura, casilla y éxito (un solo punto)", () => {
-  it("apertura con y sin fecha; nunca «undefined» ni doble punto", () => {
-    expect(TEXTOS_VISTA_VOLVER_F2.apertura("12 de noviembre de 2026, 1:36 p.m.")).toBe(
-      "Vas a volver a la versión del análisis del 12 de noviembre de 2026, 1:36 p.m. El análisis como está ahora no se borra: queda en el historial y puedes volver a él.",
-    );
-    expect(TEXTOS_VISTA_VOLVER_F2.apertura(null)).toMatch(/^Vas a volver a una versión anterior del análisis\. /);
-    for (const f of ["x p.m.", "x", null]) expect(TEXTOS_VISTA_VOLVER_F2.apertura(f)).not.toMatch(/undefined|\.\./);
+  const COLA = "El análisis como está ahora no se borra: queda en el historial y puedes volver a él.";
+  it("apertura con número y fecha, y con lo que falte omitido", () => {
+    const f = "12 de noviembre de 2026, 1:36 p.m.";
+    expect(TEXTOS_VISTA_VOLVER_F2.apertura(f, 3)).toBe(`Vas a volver a la Versión 3 del análisis, del ${f} ${COLA}`);
+    expect(TEXTOS_VISTA_VOLVER_F2.apertura(null, 3)).toBe(`Vas a volver a la Versión 3 del análisis. ${COLA}`);
+    expect(TEXTOS_VISTA_VOLVER_F2.apertura(f, null)).toBe(`Vas a volver a la versión del análisis del ${f} ${COLA}`);
+    expect(TEXTOS_VISTA_VOLVER_F2.apertura(null, null)).toBe(`Vas a volver a una versión anterior del análisis. ${COLA}`);
+    for (const x of ["x p.m.", "x", null]) for (const n of [3, null]) expect(TEXTOS_VISTA_VOLVER_F2.apertura(x, n)).not.toMatch(/undefined|null|NaN|\.\./);
   });
-  it("etiqueta de la casilla con y sin fecha", () => {
-    expect(TEXTOS_VISTA_VOLVER_F2.casilla("18 de noviembre")).toBe("Recuperar también los motores (copia del 18 de noviembre)");
-    expect(TEXTOS_VISTA_VOLVER_F2.casilla(null)).toBe("Recuperar también los motores");
+  it("etiqueta de la casilla con y sin número y fecha", () => {
+    expect(TEXTOS_VISTA_VOLVER_F2.casilla("18 de noviembre", 3)).toBe("Recuperar también los motores generados con el análisis de la Versión 3 (copia del 18 de noviembre)");
+    expect(TEXTOS_VISTA_VOLVER_F2.casilla(null, 3)).toBe("Recuperar también los motores generados con el análisis de la Versión 3");
+    expect(TEXTOS_VISTA_VOLVER_F2.casilla("18 de noviembre", null)).toBe("Recuperar también los motores (copia del 18 de noviembre)");
+    expect(TEXTOS_VISTA_VOLVER_F2.casilla(null, null)).toBe("Recuperar también los motores");
   });
   it("éxito sin copia guardada NO menciona copia", () => {
-    const t = textoExitoVolverF2("12 de noviembre de 2026, 1:36 p.m.", { motoresRecuperados: false, copiaGuardada: null });
-    expect(t).toBe("Listo: volviste a la versión del análisis del 12 de noviembre de 2026, 1:36 p.m. El análisis quedó sin aprobar.");
+    const f = "12 de noviembre de 2026, 1:36 p.m.";
+    const sinCopia = { motoresRecuperados: false, copiaGuardada: null };
+    const t = textoExitoVolverF2(f, sinCopia, 3);
+    expect(t).toBe(`Listo: volviste a la Versión 3 del análisis, del ${f} El análisis quedó sin aprobar.`);
     expect(t).not.toMatch(/copia|\.\./);
+    expect(textoExitoVolverF2(f, sinCopia, null)).toBe(`Listo: volviste a la versión del análisis del ${f} El análisis quedó sin aprobar.`);
   });
   it("éxito con copia y fecha usa la plantilla CON fecha (la fecha formateada por el cliente)", () => {
-    const t = textoExitoVolverF2("x", { motoresRecuperados: false, copiaGuardada: { paraFecha: "2026-11-18T15:00:00.000Z" } });
+    const t = textoExitoVolverF2("x", { motoresRecuperados: false, copiaGuardada: { paraFecha: "2026-11-18T15:00:00.000Z" } }, 2);
     expect(t).toContain("Se guardó una copia de los motores.");
     expect(t).toMatch(/elige la versión del análisis del .+ y marca «Recuperar también los motores»\.$/);
     expect(t).not.toContain("{fechaCopia}");
@@ -290,18 +297,18 @@ describe("textos: apertura, casilla y éxito (un solo punto)", () => {
   });
   it("éxito con copia y SIN fecha (paraFecha null o ilegible) usa la plantilla SIN fecha", () => {
     for (const paraFecha of [null, "no es fecha"]) {
-      const t = textoExitoVolverF2(null, { motoresRecuperados: false, copiaGuardada: { paraFecha } });
+      const t = textoExitoVolverF2(null, { motoresRecuperados: false, copiaGuardada: { paraFecha } }, null);
       expect(t).toContain(TEXTO_EXITO_COPIA_SIN_FECHA);
     }
   });
   it("éxito con motores recuperados lo dice; con ambos, en ese orden", () => {
-    const t = textoExitoVolverF2(null, { motoresRecuperados: true, copiaGuardada: { paraFecha: null } });
+    const t = textoExitoVolverF2(null, { motoresRecuperados: true, copiaGuardada: { paraFecha: null } }, null);
     expect(t).toContain(TEXTOS_VISTA_VOLVER_F2.motoresRecuperados);
     expect(t.indexOf("Se recuperaron")).toBeLessThan(t.indexOf("Se guardó una copia"));
     expect(t).not.toMatch(/undefined|\.\./);
   });
   it("sin éxito del servidor (null) compone el texto base sin lanzar", () => {
-    expect(textoExitoVolverF2(null, null)).toBe("Listo: volviste a una versión anterior del análisis. El análisis quedó sin aprobar.");
+    expect(textoExitoVolverF2(null, null, null)).toBe("Listo: volviste a una versión anterior del análisis. El análisis quedó sin aprobar.");
   });
 });
 
