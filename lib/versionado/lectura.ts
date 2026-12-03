@@ -71,6 +71,8 @@ export interface FilaHistorial {
   recuperable: Recuperable;
   /** 2c-2a (aditivo): solo en la fila de Fase 2 que informa sobre la versión anterior al historial. */
   previa?: PreviaDeFila;
+  /** 2c-2b (aditivo): número de la versión a la que volvió una fila de «volver» de la Fase 2. */
+  volvioAVersion?: number;
 }
 
 /** Qué se puede decir de la versión anterior al historial (la «previa» del primer registro). */

@@ -287,11 +287,13 @@ export interface EntradaDetalleF2 {
   copiaMotores?: boolean;
   motoresRecuperados: boolean;
   reporteF2Conservado: boolean;
+  /** 2c-2b — número de la versión a la que se volvió; `null` (id ilegible) omite la clave: el registrador solo admite números. */
+  volvioAVersion?: number | null;
 }
 
 const MOTORES = ["M2", "M3", "M4", "M5"] as const;
 
-/** `detalle` del evento: solo banderas y nombres de motor (M2..M5); nunca contenido, ids ni textos del usuario. */
+/** `detalle` del evento: solo banderas, nombres de motor (M2..M5) y el número de versión; nunca contenido, ids ni textos del usuario. */
 export function detalleDeVolverF2(e: EntradaDetalleF2): Record<string, string | number | boolean | string[]> {
   return {
     teniaAprobacion: e.teniaAprobacion,
@@ -300,5 +302,8 @@ export function detalleDeVolverF2(e: EntradaDetalleF2): Record<string, string | 
     reporteF2Conservado: e.reporteF2Conservado,
     ...(e.copiaMotores !== undefined ? { copiaMotores: e.copiaMotores } : {}),
     ...(e.motoresRecuperados ? { motoresRecuperados: true } : {}),
+    ...(typeof e.volvioAVersion === "number" && Number.isInteger(e.volvioAVersion) && e.volvioAVersion >= 1
+      ? { volvioAVersion: e.volvioAVersion }
+      : {}),
   };
 }

@@ -102,7 +102,7 @@ describe("volver varias veces a la MISMA versión (la guía, casos 1, 3 y 4)", (
     expect(estado().revision.n).toBe(4);
     expect(estado().draftDVS).toEqual(D);
     expect(ultimoEvento().artefactos).toEqual(["f2M1"]);
-    expect(ultimoEvento().detalle).toEqual({ teniaAprobacion: false, borradorDescartado: false, motoresAprobadosDescartados: [], reporteF2Conservado: false, motoresRecuperados: true });
+    expect(ultimoEvento().detalle).toEqual({ teniaAprobacion: false, borradorDescartado: false, motoresAprobadosDescartados: [], reporteF2Conservado: false, motoresRecuperados: true, volvioAVersion: 1 });
   });
 
   it("con casilla y un borrador vivo IDÉNTICO a la última copia: f2Motores se DEDUPLICA, el evento lista solo f2M1 y dice copiaMotores:true (Caso 5 de la guía)", async () => {

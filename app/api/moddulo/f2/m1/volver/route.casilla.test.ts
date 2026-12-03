@@ -89,6 +89,7 @@ describe("la copia del borrador que SE REEMPLAZA (caso base ≈ 28 KB)", () => {
     expect(ev.artefactos).toEqual(["f2M1", "f2Motores"]);
     expect(ev.detalle).toEqual({
       teniaAprobacion: false, borradorDescartado: true, motoresAprobadosDescartados: ["M2", "M3"], reporteF2Conservado: false, copiaMotores: true,
+      volvioAVersion: 1,
     });
     const e = estado();
     expect(e.draftDVS).toBeUndefined();
@@ -114,7 +115,7 @@ describe("la copia del borrador que SE REEMPLAZA (caso base ≈ 28 KB)", () => {
     expect((await confirmar("f2M1__000001")).status).toBe(200);
     expect(copias()).toHaveLength(0);
     const ev = eventosDe(db, P).at(-1)!;
-    expect(ev.detalle).toEqual({ teniaAprobacion: false, borradorDescartado: false, motoresAprobadosDescartados: ["M2"], reporteF2Conservado: false });
+    expect(ev.detalle).toEqual({ teniaAprobacion: false, borradorDescartado: false, motoresAprobadosDescartados: ["M2"], reporteF2Conservado: false, volvioAVersion: 1 });
     expect(estado().motorAprobaciones).toEqual({});
   });
   it("sin borrador ni aprobaciones: no hay copia y la respuesta trae `copiaMotores:null`", async () => {

@@ -41,6 +41,7 @@ import {
   esSinCambiosF2, exploracionDespuesDeVolver, extrasHuellaVolverF2, fechaDeLaCopia, lineasDeVolverF2, type CodigoOrigenF2,
   type CopiaCandidata,
 } from "@/lib/moddulo/versionado/restaurarF2";
+import { versionDeIdF2 } from "@/lib/moddulo/versionado/textosVolverF2";
 import { puedeVolverAVersion } from "@/lib/moddulo/versionado/visibilidadHistorial";
 
 type Doc = Record<string, unknown>;
@@ -206,6 +207,8 @@ export async function POST(request: NextRequest) {
           ...(copiaActual ? { copiaMotores: copiaGuardada } : {}),
           motoresRecuperados: !!elegida,
           reporteF2Conservado: !!exp.dvs,
+          // 2c-2b: el número de la versión ELEGIDA (del `versionId` pedido; el dedupe del registrador no lo afecta).
+          volvioAVersion: versionDeIdF2(versionId),
         }),
         artefactos: [
           armarCambioRestauracion({

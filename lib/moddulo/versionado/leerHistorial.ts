@@ -196,8 +196,12 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
         })
       : null;
 
+    // 2c-2b: del evento ya leído. Solo un entero >= 1; las restauraciones anteriores no lo traen.
+    const volvio = esF2 && motivo === "restauracion" ? (data.detalle as Doc | undefined)?.volvioAVersion : undefined;
+
     filas.push({
       ...(previa ? { previa } : {}),
+      ...(typeof volvio === "number" && Number.isInteger(volvio) && volvio >= 1 ? { volvioAVersion: volvio } : {}),
       revisionN: n,
       eventoId: d.id,
       en: enAIso(data.en),

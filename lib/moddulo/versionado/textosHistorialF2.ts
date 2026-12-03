@@ -89,10 +89,14 @@ export function versionDeFilaF2(fila: Pick<FilaHistorial, "artefactos">): number
   return versionDeIdF2(fila.artefactos.find((a) => a.nombre === "f2M1")?.versionId);
 }
 
-export function rotuloVersionF2(fila: Pick<FilaHistorial, "artefactos" | "motivo">): string | null {
+export function rotuloVersionF2(fila: Pick<FilaHistorial, "artefactos" | "motivo" | "volvioAVersion">): string | null {
   const n = versionDeFilaF2(fila);
-  if (n === null) return null;
-  return fila.motivo === "desvinculacion" ? `Versión ${n} (sin análisis)` : `Versión ${n}`;
+  if (n === null) return null; // sin número propio no se dice nada, tampoco a cuál volvió
+  if (fila.motivo === "desvinculacion") return `Versión ${n} (sin análisis)`;
+  const volvio = fila.volvioAVersion;
+  return typeof volvio === "number" && Number.isInteger(volvio) && volvio >= 1
+    ? `Versión ${n}, volvió a la Versión ${volvio}`
+    : `Versión ${n}`;
 }
 
 // ---- la Versión 1 (la «previa» del primer registro): no tiene fila; se informa en la fila de la Versión 2 ----

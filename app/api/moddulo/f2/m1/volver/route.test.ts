@@ -348,7 +348,7 @@ describe("camino feliz — Express (volver a la v1 desde la v3 aprobada)", () =>
     const ev = eventosDe(db, P);
     expect(ev).toHaveLength(antes.e + 1);
     expect(ev.at(-1)).toMatchObject({ tipo: "restauracion", motivo: "restauracion", fase: "exploracion", artefactos: ["f2M1"] });
-    expect(ev.at(-1)!.detalle).toEqual({ teniaAprobacion: true, borradorDescartado: false, motoresAprobadosDescartados: [], reporteF2Conservado: false });
+    expect(ev.at(-1)!.detalle).toEqual({ teniaAprobacion: true, borradorDescartado: false, motoresAprobadosDescartados: [], reporteF2Conservado: false, volvioAVersion: 1 });
   });
   it("el puntero `revision.n` sube en 1", async () => {
     await historiaExpress(db);
