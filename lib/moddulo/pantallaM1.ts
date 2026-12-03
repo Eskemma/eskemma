@@ -7,7 +7,7 @@
 // State comes from the server (`m1` of the project GET, see m1Servidor.ts); nothing here computes
 // a fingerprint.
 
-import type { M1Aprobacion, MapaPESTEL } from "@/types/moddulo.types";
+import type { M1Aprobacion, MapaPESTEL, M1RecuperadoDe } from "@/types/moddulo.types";
 import { ETIQUETA_DIMENSION } from "./impactoM1";
 import { aFecha, lineaTrazabilidadM1, type EstadoM1, type ResultadoEstadoM1 } from "./m1Aprobacion";
 import type { RespuestaGuardado } from "./guardadoHonesto";
@@ -125,8 +125,17 @@ export function fechaHora(valor: unknown): string | null {
 }
 
 /** Stamp under the footer state: when this M1 was generated or imported. Null when it was not recorded. */
-export function selloM1(i: { estado: EstadoM1 | null; kind: string | null; creadoEn: unknown }): string | null {
+export function selloM1(i: { estado: EstadoM1 | null; kind: string | null; creadoEn: unknown; recuperadoDe?: M1RecuperadoDe }): string | null {
   if (!i.estado || i.estado === "sin_m1" || i.estado === "sin_m1_con_restos" || i.estado === "anterior") return null;
+  // 2c-2c (H-V114): a restored M1 says so; `creadoEn` is then the instant of the restore, not of the analysis.
+  const cuando = i.recuperadoDe ? fechaHora(i.recuperadoDe.en) : null;
+  if (i.recuperadoDe && cuando) {
+    const n = i.recuperadoDe.versionN;
+    const de = typeof n === "number" && Number.isInteger(n) && n >= 1 ? `de la Versión ${n}` : "de una versión anterior";
+    const generado = fechaHora(i.recuperadoDe.generadoEn);
+    const cola = generado ? ` · ${i.kind === "T22" ? "importado" : "generado"} el ${generado}` : "";
+    return `Recuperado ${de} el ${cuando}${cola}`;
+  }
   const f = fechaHora(i.creadoEn);
   if (!f) return null;
   return i.kind === "T22" ? `Importado de Centinela el ${f}` : `Generado el ${f}`;
@@ -213,6 +222,8 @@ export interface EntradaPie {
   generando: boolean;
   /** `m1.creadoEn`: when this M1 was generated or imported (for the stamp). */
   creadoEn?: unknown;
+  /** `m1.recuperadoDe`: present after «volver a una versión anterior». */
+  recuperadoDe?: M1RecuperadoDe;
 }
 
 export interface PieM1 {
@@ -248,7 +259,7 @@ export function pieM1(e: EntradaPie): PieM1 {
   if (!estado || estado === "sin_m1" || estado === "sin_m1_con_restos") return { tipo: "oculto", ...base };
   if (estado === "anterior") return { tipo: "anterior", ...base, texto: TEXTO_ANTERIOR };
 
-  const sello = selloM1({ estado, kind: e.kind, creadoEn: e.creadoEn });
+  const sello = selloM1({ estado, kind: e.kind, creadoEn: e.creadoEn, recuperadoDe: e.recuperadoDe });
   const ocupado = e.aprobando || e.generando;
   const conCambios = e.dimensionesConCambios.length > 0;
   const aprobarBtn = {

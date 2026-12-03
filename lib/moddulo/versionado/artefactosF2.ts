@@ -131,10 +131,41 @@ const contenidoBase = (exp: ExploracionCruda | undefined) => ({
   ediciones: exp?.m1?.ediciones ?? {},
 });
 
-/** Lo que se guarda en la VERSIÓN: el contenido base más `origen` (solo si hay vínculo). */
+/**
+ * 2c-2c — M1 restaurado ANTES de que existiera `recuperadoDe`: aquel «volver» reescribió `creadoEn`, así que ya no es la
+ * fecha de generación. Se reconoce por `ediciones` presente y vacía, o con alguna edición ANTERIOR a `creadoEn` (una
+ * edición no puede preceder al análisis que edita). Ante la duda se omite: nunca se inventa una fecha.
+ */
+function creadoEnReescrito(m1: M1Datos): boolean {
+  if (!m1.ediciones) return false;
+  const ediciones = Object.values(m1.ediciones);
+  if (ediciones.length === 0) return true;
+  const creado = enAIso(m1.creadoEn);
+  return creado !== null && ediciones.some((e) => {
+    const t = enAIso(e?.en);
+    return t !== null && t < creado;
+  });
+}
+
+/**
+ * 2c-2c (H-V114) — cuándo se generó o importó el análisis del M1, como ISO. Un M1 recuperado usa SOLO el dato que trae
+ * `recuperadoDe` (su `creadoEn` es el instante del volver). `null` = no se sabe.
+ */
+export function generadoEnDe(m1: M1Datos | undefined): string | null {
+  if (!m1) return null;
+  if (m1.recuperadoDe) return enAIso(m1.recuperadoDe.generadoEn);
+  return creadoEnReescrito(m1) ? null : enAIso(m1.creadoEn);
+}
+
+/**
+ * Lo que se guarda en la VERSIÓN: el contenido base más `origen` (solo si hay vínculo) y `generadoEn` (solo si se sabe).
+ * Ninguno de los dos entra en la proyección viva.
+ */
 const contenidoDe = (exp: ExploracionCruda | undefined) => {
   const origen = origenDe(exp?.linkedSource);
-  return { ...contenidoBase(exp), ...(origen ? { origen } : {}) };
+  const base = contenidoBase(exp);
+  const generadoEn = base.kind === null ? null : generadoEnDe(exp?.m1);
+  return { ...base, ...(origen ? { origen } : {}), ...(generadoEn ? { generadoEn } : {}) };
 };
 
 /**

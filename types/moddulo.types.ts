@@ -677,6 +677,17 @@ export interface M1Datos {
   /** Marca de que el usuario reabrió un M1 aprobado y aún no lo vuelve a aprobar. */
   reabiertoEn?: unknown;
   reabiertoPor?: string;
+  /** El M1 viene de «volver a una versión anterior». Los escritores de un M1 nuevo reemplazan `m1` entero y lo borran. */
+  recuperadoDe?: M1RecuperadoDe;
+}
+
+export interface M1RecuperadoDe {
+  /** Versión elegida; ausente si su id no se pudo leer. */
+  versionN?: number;
+  /** Cuándo se volvió (Timestamp). */
+  en: unknown;
+  /** Cuándo se generó o importó el análisis recuperado (ISO); ausente si la versión no lo guardó. */
+  generadoEn?: string;
 }
 
 // ==========================================

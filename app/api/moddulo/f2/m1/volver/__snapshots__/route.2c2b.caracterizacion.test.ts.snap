@@ -405,7 +405,7 @@ exports[`volver sin cambios: pestel > pregunta, confirmación, evento, contadore
         "tipoCambio",
         "tupla",
       ],
-      "huella": "d9cf6863204ac3bcc877580bcd3e8f1e6cde71b9a327906cea98834077b0f140",
+      "huella": "cecbd2eaa963446aa6be17d9cbb38db226c9129ad4c55645401a30c03d295974",
       "id": "f2M1__000001",
     },
     {
@@ -425,7 +425,7 @@ exports[`volver sin cambios: pestel > pregunta, confirmación, evento, contadore
         "tipoCambio",
         "tupla",
       ],
-      "huella": "d00785c24dd4126b1f9a7d25f18a1fc8576bce82862459e37c9b79d8c0a619ce",
+      "huella": "21cb682e95f02c647287ed535eeccf167c460b3e7473f9dc736b567abf817973",
       "id": "f2M1__000002",
     },
     {
@@ -446,7 +446,7 @@ exports[`volver sin cambios: pestel > pregunta, confirmación, evento, contadore
         "tipoCambio",
         "tupla",
       ],
-      "huella": "d9cf6863204ac3bcc877580bcd3e8f1e6cde71b9a327906cea98834077b0f140",
+      "huella": "cecbd2eaa963446aa6be17d9cbb38db226c9129ad4c55645401a30c03d295974",
       "id": "f2M1__000003",
     },
   ],

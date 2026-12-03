@@ -181,7 +181,8 @@ export async function POST(request: NextRequest) {
       const instante = new Date(); // UN instante por operación
       const ahora = Timestamp.fromDate(instante);
       const elegida = recuperarMotores ? candidata : null;
-      const expDespues = exploracionDespuesDeVolver(exp, v, projectId, ahora, elegida?.contenido ?? null);
+      const recuperacion = { versionN: versionDeIdF2(versionId) };
+      const expDespues = exploracionDespuesDeVolver(exp, v, projectId, ahora, elegida?.contenido ?? null, recuperacion);
       const copiaGuardada = copiaActual ? copiaMotoresRestaurable(copiaActual) : false;
       // La versión vigente de f2M1 se lee SOLO al confirmar y SOLO para la fecha del éxito (hay borrador que se copia y hay
       // versión vigente): la pregunta no paga esa lectura. Sigue siendo ANTES de la primera escritura.
@@ -226,7 +227,7 @@ export async function POST(request: NextRequest) {
       });
       const versionado = aplicarVersion(tx, plan);
       tx.update(proyectoRef, {
-        ...camposDeVolver(v, projectId, { borrar: FieldValue.delete(), ahora }, elegida?.contenido ?? null),
+        ...camposDeVolver(v, projectId, { borrar: FieldValue.delete(), ahora }, elegida?.contenido ?? null, recuperacion),
         updatedAt: FieldValue.serverTimestamp(),
         ...versionado.updatesRaiz,
       });

@@ -96,7 +96,7 @@ describe("desvincular — versiones de f2M1", () => {
     expect(v[0]).toMatchObject({ tipoCambio: "previo_sin_historial", por: null, estado: "reemplazada" });
     expect(v[0].aprobacion).toEqual({ aprobado: true, por: "u1", en: ISO, huella: H, categoriasEditadas: 2, total: 6 });
     expect(v[0].aprobacion).not.toHaveProperty("mapa");
-    expect(v[0].contenido).toEqual({ kind: "T22", mapa: M, ediciones: {}, origen: ORIGEN_T22 });
+    expect(v[0].contenido).toEqual({ kind: "T22", mapa: M, ediciones: {}, origen: ORIGEN_T22, generadoEn: "2026-11-09T10:00:00.000Z" });
 
     expect(v[1]).toMatchObject({ tipoCambio: "ajuste_manual", por: "u1", motivo: "desvinculacion" });
     expect(v[1].contenido).toEqual({ kind: null, mapa: null, ediciones: {} });

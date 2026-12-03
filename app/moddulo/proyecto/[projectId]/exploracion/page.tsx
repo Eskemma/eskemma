@@ -2960,6 +2960,7 @@ function ExplorationFormPanel({
     aprobando: m1.aprobando,
     generando: generandoMotores,
     creadoEn: m1.datos?.creadoEn,
+    recuperadoDe: m1.datos?.recuperadoDe,
   });
   const renderM1 = (code: string) => {
     const dim = mapaPESTEL![code]!;

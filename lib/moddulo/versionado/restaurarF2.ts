@@ -27,6 +27,8 @@ export interface ContenidoVersionF2 {
   mapa: Doc;
   ediciones: Doc;
   origen?: Doc;
+  /** 2c-2c — ISO; ausente en las versiones anteriores a ese corte. */
+  generadoEn?: string;
 }
 
 /**
@@ -36,7 +38,8 @@ export interface ContenidoVersionF2 {
  */
 export function contenidoRestaurable(contenido: unknown): ContenidoVersionF2 | null {
   if (!esObjeto(contenido)) return null;
-  const { kind, mapa, ediciones, origen } = contenido;
+  const { kind, mapa, ediciones, origen, generadoEn } = contenido;
+  const generado = enAIso(generadoEn);
   if (kind !== "express" && kind !== "T22") return null;
   if (!esObjeto(mapa) || Object.keys(mapa).length === 0) return null;
   return {
@@ -44,6 +47,7 @@ export function contenidoRestaurable(contenido: unknown): ContenidoVersionF2 | n
     mapa,
     ediciones: esObjeto(ediciones) ? ediciones : {},
     ...(esObjeto(origen) ? { origen } : {}),
+    ...(generado ? { generadoEn: generado } : {}),
   };
 }
 
@@ -93,16 +97,32 @@ export interface CopiaParaRestaurar {
   m1Huella: string | null;
 }
 
+/** 2c-2c — de dónde viene el M1 restaurado. `versionN: null` = el id elegido no se pudo leer (la clave se omite). */
+export interface Recuperacion {
+  versionN: number | null;
+}
+
+/** `m1.recuperadoDe`: sin claves `undefined`. */
+export function marcaRecuperado(v: ContenidoVersionF2, r: Recuperacion, en: unknown): Doc {
+  return {
+    ...(r.versionN !== null && Number.isInteger(r.versionN) && r.versionN >= 1 ? { versionN: r.versionN } : {}),
+    en,
+    ...(v.generadoEn ? { generadoEn: v.generadoEn } : {}),
+  };
+}
+
 /** `phases.exploracion` DESPUÉS de volver (para armar `estadoF2M1` y el `vivo` con las MISMAS funciones que lo leen). */
 export function exploracionDespuesDeVolver(
   exp: ExploracionCruda & Doc,
   v: ContenidoVersionF2,
   projectId: string,
   instante: unknown,
-  copia: CopiaParaRestaurar | null
+  copia: CopiaParaRestaurar | null,
+  recuperacion?: Recuperacion
 ): ExploracionCruda & Doc {
   const m1Previo = (esObjeto(exp.m1) ? exp.m1 : {}) as Doc;
   const m1: Doc = { ...(m1Previo.finalizacion !== undefined ? { finalizacion: m1Previo.finalizacion } : {}), creadoEn: instante, ediciones: v.ediciones };
+  if (recuperacion) m1.recuperadoDe = marcaRecuperado(v, recuperacion, instante);
   if (copia && copia.m1Huella) m1.generacion = { huella: copia.m1Huella, en: instante };
   const { draftDVS: _d, motorAprobaciones: _m, ...resto } = exp;
   void _d; void _m;
@@ -129,12 +149,14 @@ export function camposDeVolver(
   v: ContenidoVersionF2,
   projectId: string,
   fv: ValoresCampoF2,
-  copia: CopiaParaRestaurar | null
+  copia: CopiaParaRestaurar | null,
+  recuperacion?: Recuperacion
 ): Record<string, unknown> {
   const e = "phases.exploracion";
   return {
     [`${e}.linkedSource`]: linkedSourceDesdeVersion(v, projectId),
     [`${e}.m1.creadoEn`]: fv.ahora,
+    ...(recuperacion ? { [`${e}.m1.recuperadoDe`]: marcaRecuperado(v, recuperacion, fv.ahora) } : {}),
     [`${e}.m1.ediciones`]: v.ediciones,
     [`${e}.m1.aprobacion`]: fv.borrar,
     [`${e}.m1.reabiertoEn`]: fv.borrar,
