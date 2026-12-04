@@ -1,0 +1,98 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`import-pestel — caracterización 0b > mismo análisis sin cambios y fase cerrada: no escribe 1`] = `
+{
+  "idempotente": true,
+  "status": 200,
+  "updates": 0,
+}
+`;
+
+exports[`import-pestel — caracterización 0b > mismo análisis sin cambios y fase cerrada: no escribe 2`] = `
+{
+  "cuerpo": {
+    "error": "fase_cerrada",
+  },
+  "status": 409,
+  "updates": 0,
+}
+`;
+
+exports[`import-pestel — caracterización 0b > proyecto sin análisis 1`] = `
+{
+  "claves": [
+    "phases.exploracion.draftDVS",
+    "phases.exploracion.lastUnlinkedLinkedSource",
+    "phases.exploracion.linkedSource",
+    "phases.exploracion.m1",
+    "phases.exploracion.motorAprobaciones",
+    "phases.exploracion.xpctoSnapshotAtGeneration",
+    "updatedAt",
+  ],
+  "clavesM1": [
+    "creadoEn",
+  ],
+  "cuerpo": "d799083523ec914ea50d09baf2e2f35039ed7be462dd41ab756e18445cf3479e",
+  "escriturasModdulo": 1,
+  "huellaCandado": "2de20fffc148f1036c2b8e90059e11afe5071dee0b06644c5dfe1928a59cf7bd",
+  "linkedSource": "fc1d19139409dfdce66f2b1a5dd9b5310e1607bc386372f124003d9416081950",
+  "otras": [
+    [
+      "pestel_projects/pest1",
+      [
+        "modduloProjectId",
+        "updatedAt",
+      ],
+    ],
+  ],
+  "status": 200,
+  "vivo": "b6d30720add5b066ecb3ffa0b46a31d64cdd11bca8c480a903235f988874f432",
+}
+`;
+
+exports[`import-pestel — caracterización 0b > sobre un express con borrador: 409 y, confirmado, escribe 1`] = `
+{
+  "cuerpo": {
+    "error": "conflict",
+    "huella": "ee16a1230c9ee711adc571bd9bf347a8d5af6917663ab20d6ac2ecf05c998848",
+    "lineas": [
+      "Se descartarán el borrador de motores y las aprobaciones de M2.",
+    ],
+    "message": "Este proyecto ya tiene un análisis PESTEL importado de otra fuente. Se reemplazará solo si lo confirmas.",
+  },
+  "status": 409,
+  "updates": 0,
+}
+`;
+
+exports[`import-pestel — caracterización 0b > sobre un express con borrador: 409 y, confirmado, escribe 2`] = `
+{
+  "claves": [
+    "phases.exploracion.draftDVS",
+    "phases.exploracion.lastUnlinkedLinkedSource",
+    "phases.exploracion.linkedSource",
+    "phases.exploracion.m1",
+    "phases.exploracion.motorAprobaciones",
+    "phases.exploracion.xpctoSnapshotAtGeneration",
+    "updatedAt",
+  ],
+  "clavesM1": [
+    "creadoEn",
+  ],
+  "cuerpo": "d799083523ec914ea50d09baf2e2f35039ed7be462dd41ab756e18445cf3479e",
+  "escriturasModdulo": 1,
+  "huellaCandado": "2de20fffc148f1036c2b8e90059e11afe5071dee0b06644c5dfe1928a59cf7bd",
+  "linkedSource": "fc1d19139409dfdce66f2b1a5dd9b5310e1607bc386372f124003d9416081950",
+  "otras": [
+    [
+      "pestel_projects/pest1",
+      [
+        "modduloProjectId",
+        "updatedAt",
+      ],
+    ],
+  ],
+  "status": 200,
+  "vivo": "b6d30720add5b066ecb3ffa0b46a31d64cdd11bca8c480a903235f988874f432",
+}
+`;

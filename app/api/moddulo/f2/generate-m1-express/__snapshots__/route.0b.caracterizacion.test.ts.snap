@@ -1,0 +1,65 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`generate-m1-express — caracterización 0b > proyecto sin análisis 1`] = `
+{
+  "claves": [
+    "phases.exploracion.draftDVS",
+    "phases.exploracion.fuentesConsultadas",
+    "phases.exploracion.linkedSource",
+    "phases.exploracion.m1",
+    "phases.exploracion.motorAprobaciones",
+    "phases.exploracion.territorioSnapshotAtGeneration",
+    "phases.exploracion.xpctoSnapshotAtGeneration",
+    "updatedAt",
+  ],
+  "clavesM1": [
+    "creadoEn",
+  ],
+  "cuerpo": "d2299d89bf08c3e32ff7a639ae93f8459e84c3c036d98594a372a346c6e0a006",
+  "escriturasModdulo": 1,
+  "huellaCandado": "c80176cffc9c5069744e42c918becd332ad6fd9b2f1d6f7c1adaaace197c4401",
+  "linkedSource": "fbc7d2cbc7f341fe84da7019a255a9debf861a86684ec0b84c7595276ed23430",
+  "llamadas": 2,
+  "otras": [],
+  "status": 200,
+  "vivo": "ba0b0565543b4f6365201617c3facb7edb4be89f0442edd52c782bf3c8e267ed",
+}
+`;
+
+exports[`generate-m1-express — caracterización 0b > sobre un express con borrador: 409 sin llamar al modelo y, confirmado, escribe 1`] = `
+{
+  "cuerpo": {
+    "error": "reemplazo_requiere_confirmacion",
+    "huella": "15766b43921e574a5aca76547bebf8a7db4cb89db614d7824dbf0e4ba0544fbe",
+    "lineas": [
+      "Se descartarán el borrador de motores y las aprobaciones de M2.",
+    ],
+  },
+  "llamadas": 0,
+  "status": 409,
+}
+`;
+
+exports[`generate-m1-express — caracterización 0b > sobre un express con borrador: 409 sin llamar al modelo y, confirmado, escribe 2`] = `
+{
+  "claves": [
+    "phases.exploracion.draftDVS",
+    "phases.exploracion.fuentesConsultadas",
+    "phases.exploracion.linkedSource",
+    "phases.exploracion.m1",
+    "phases.exploracion.motorAprobaciones",
+    "phases.exploracion.territorioSnapshotAtGeneration",
+    "phases.exploracion.xpctoSnapshotAtGeneration",
+    "updatedAt",
+  ],
+  "clavesM1": [
+    "creadoEn",
+  ],
+  "escriturasModdulo": 1,
+  "huellaCandado": "c80176cffc9c5069744e42c918becd332ad6fd9b2f1d6f7c1adaaace197c4401",
+  "linkedSource": "fbc7d2cbc7f341fe84da7019a255a9debf861a86684ec0b84c7595276ed23430",
+  "otras": [],
+  "status": 200,
+  "vivo": "ba0b0565543b4f6365201617c3facb7edb4be89f0442edd52c782bf3c8e267ed",
+}
+`;

@@ -19,6 +19,10 @@ export const TITULO_F2: Record<string, string> = {
   desvinculacion: "Análisis de PESTEL, la app del Hub Centinela, desvinculado",
   restauracion: "Se volvió a una versión anterior del análisis",
   cierre_fase: "Fase 2 cerrada",
+  importacion_pestel: "Análisis importado de PESTEL, la app del Hub Centinela",
+  actualizacion_pestel: "Análisis actualizado desde PESTEL, la app del Hub Centinela",
+  vinculo_sin_analisis: "Proyecto de PESTEL vinculado, todavía sin análisis",
+  analisis_express: "Análisis nuevo generado con inteligencia artificial",
 };
 
 const propio = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);

@@ -56,6 +56,8 @@ async function paso<T extends { status: number }>(fn: () => Promise<T & { json: 
   const cuerpo = await r.json();
   const escrituras = db.updates();
   for (const u of escrituras) aplicar((D[u.path] ??= {}), u.data);
+  // El historial se escribe con create(), no con update(): hay que conservarlo entre pasos.
+  for (const [ruta, doc] of Object.entries(db.snapshot())) if (/\/(versiones|revisiones|eventos)\//.test(ruta)) D[ruta] = doc;
   return { status: r.status, cuerpo, escrituras: escrituras.length };
 }
 const req = (cuerpo: unknown) => new Request("http://local/x", { method: "POST", body: JSON.stringify(cuerpo) }) as never;

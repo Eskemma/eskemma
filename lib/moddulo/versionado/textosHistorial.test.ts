@@ -39,7 +39,7 @@ function valoresEnElCodigo() {
   const tipoCambio = [...bloque.matchAll(/\|\s*"([a-z_]+)"/g)].map((m) => m[1]);
 
   const motivos = new Set<string>();
-  const archivos = [...archivosDeProduccion("app/api/moddulo"), ...archivosDeProduccion("lib/moddulo/versionado")];
+  const archivos = [...archivosDeProduccion("app/api/moddulo"), ...archivosDeProduccion("app/api/centinela"), ...archivosDeProduccion("lib/moddulo/versionado")];
   for (const f of archivos) {
     const src = readFileSync(f, "utf8");
     for (const m of src.matchAll(/\bMOTIVO_[A-Z_]+\s*=\s*"([a-z_]+)"/g)) motivos.add(m[1]);

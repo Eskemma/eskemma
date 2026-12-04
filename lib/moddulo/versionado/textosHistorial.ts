@@ -34,6 +34,10 @@ export const TEXTO_POR_MOTIVO: Record<string, string> = {
   cierre_fase: "Cerró la fase",
   reapertura_fase: "Volvió a abrir la fase",
   restauracion: "Volvió a una versión anterior",
+  importacion_pestel: "Importó un análisis de PESTEL, la app del Hub Centinela",
+  actualizacion_pestel: "Actualizó el análisis desde PESTEL, la app del Hub Centinela",
+  vinculo_sin_analisis: "Vinculó un proyecto de PESTEL, todavía sin análisis",
+  analisis_express: "Generó un análisis nuevo con inteligencia artificial",
 };
 
 export function etiquetaArtefacto(nombre: string): string {
