@@ -21,3 +21,13 @@ describe("camposNuevoM1", () => {
     expect(despues.estado).toBe("borrador");
   });
 });
+
+describe("camposNuevoM1 con el instante del llamador (C4c-0b)", () => {
+  const fv = { serverTimestamp: () => "TS", delete: () => "DEL" };
+
+  it("usa la fecha recibida; sin ella, la del servidor", () => {
+    const instante = new Date("2026-12-04T10:00:00.000Z");
+    expect(camposNuevoM1(fv, instante)["phases.exploracion.m1"]).toEqual({ creadoEn: instante });
+    expect(camposNuevoM1(fv)["phases.exploracion.m1"]).toEqual({ creadoEn: "TS" });
+  });
+});

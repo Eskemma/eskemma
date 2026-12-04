@@ -59,12 +59,13 @@ describe("import-pestel — lo que escribe", () => {
       "phases.exploracion.m1",
       "phases.exploracion.lastUnlinkedLinkedSource",
       "phases.exploracion.motorAprobaciones",
+      "phases.exploracion.revision",
       "phases.exploracion.xpctoSnapshotAtGeneration",
       "updatedAt",
     ].sort());
     expect(d["phases.exploracion.linkedSource"]).toMatchObject({ kind: "T22", sourceId: "pest1", sourceAnalysisId: "a1" });
     expect(d["phases.exploracion.motorAprobaciones"]).toEqual({});
-    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: "TS" });
+    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: expect.any(Date) });
     expect(d["phases.exploracion.draftDVS"]).toBe("__DELETE__");
   });
 
@@ -77,7 +78,7 @@ describe("import-pestel — lo que escribe", () => {
     await llamar({ projectId: "p1", pestAnalysisId: "a1", confirmar: true, huella: pide.cuerpo.huella });
     const d = db.updates().find((u) => u.path === "moddulo_projects/p1")!.data;
     expect(d).not.toHaveProperty("phases.exploracion.dvs");
-    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: "TS" });
+    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: expect.any(Date) });
     expect(d["phases.exploracion.draftDVS"]).toBe("__DELETE__");
     expect(d["phases.exploracion.motorAprobaciones"]).toEqual({});
   });

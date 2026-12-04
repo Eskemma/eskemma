@@ -1,7 +1,6 @@
 // lib/moddulo/versionado/m1Nuevo.ts
-// C4c-0b — SERVER-ONLY. Registro en el historial del acto de poner un análisis NUEVO en la Fase 2. DISPONIBLE, AÚN SIN
-// USO (0b-1a): ninguna ruta lo llama; `import-pestel` lo adopta en 0b-1b, `link-moddulo` en 0b-2 y
-// `generate-m1-express` en 0b-3. Mismo patrón que `unlink-pestel`: el llamador pasa el documento RELEÍDO dentro de su
+// C4c-0b — SERVER-ONLY. Registro en el historial del acto de poner un análisis NUEVO en la Fase 2. Lo usa `import-pestel`
+// (0b-1b); `link-moddulo` lo adopta en 0b-2 y `generate-m1-express` en 0b-3. Mismo patrón que `unlink-pestel`: el llamador pasa el documento RELEÍDO dentro de su
 // transacción y llama ANTES de su primera escritura.
 //
 // En el contenido de las versiones no entra ningún campo nuevo: `origen` y `generadoEn` salen de `estadoF2M1`.

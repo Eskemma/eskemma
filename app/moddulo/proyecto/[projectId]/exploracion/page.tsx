@@ -1,7 +1,7 @@
 // app/moddulo/proyecto/[projectId]/exploracion/page.tsx
 "use client";
 
-import {
+import { CODIGO_HISTORIAL_NO_CONFIRMADO,
   decidirCierreDeFase,
   decidirReemplazoAnalisis,
   decidirResultadoGeneracionF2,
@@ -800,6 +800,15 @@ export default function ExploracionPage() {
         body: JSON.stringify({ projectId, pestAnalysisId }),
       })
         .then(async (r) => {
+          // C4c-0b: the history could not be registered (409 or 500): say it instead of dropping it silently.
+          if (!r.ok) {
+            const fallo = (await r.clone().json().catch(() => ({}))) as Record<string, unknown> & { error?: string };
+            if (fallo.error === CODIGO_HISTORIAL_NO_CONFIRMADO) {
+              const franja = decidirFranjaImport({ tipo: "respuesta", ok: false, status: r.status, codigo: fallo.error }, fallo);
+              setErrorImport({ ...franja, pestAnalysisId, fuente: "sync" });
+              return;
+            }
+          }
           if (r.status === 409) {
             // The H15 lock: something exists that this import would replace. Ask once (same modal as C7).
             const cuerpo = (await r.json().catch(() => ({}))) as Record<string, unknown> & { error?: string };

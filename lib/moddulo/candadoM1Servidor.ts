@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { analizarM1, type ExploracionParaM1 } from "./m1Servidor";
 import { huellaTexto } from "./m1Huella";
 import { borradorCabeEnCopia } from "./borradorCopia";
+import { hayAlgoQueVersionarAlDesvincular } from "./versionado/artefactosF2";
 import {
   decidirCandadoM1,
   firmaImpactoM1,
@@ -27,7 +28,14 @@ export type DecisionCandadoM1Servidor =
 export function decidirCandadoM1Servidor(
   exp: ExploracionParaM1 | undefined,
   accion: Exclude<AccionM1, "reabrir">,
-  c: { confirmar: unknown; huella: unknown; /** unlink-pestel: asks even on a clean project. */ siempre?: boolean }
+  c: {
+    confirmar: unknown;
+    huella: unknown;
+    /** unlink-pestel: asks even on a clean project. */
+    siempre?: boolean;
+    /** C4c-0b: the calling route saves the current state in the history before replacing it (only `import-pestel` today). */
+    registraHistorial?: boolean;
+  }
 ): DecisionCandadoM1Servidor {
   const a = analizarM1(exp);
   const huellaActual = huellaTexto(firmaImpactoM1(a.impacto, accion));
@@ -40,16 +48,17 @@ export function decidirCandadoM1Servidor(
   if (decision === "continuar") return { accion: "continuar" };
   // C4c-2b: solo al desvincular y solo para las LÍNEAS (no entra a la huella ni corre en cada GET del proyecto): «Se guardará
   // una copia en el historial.» únicamente si el borrador que se destruye cabe en la copia (misma regla de bytes que la ruta).
-  const impacto = accion === "desvincular" && a.impacto.hayBorrador
-    ? {
-        ...a.impacto,
-        copiaSeGuardara: borradorCabeEnCopia({
-          draftDVS: exp?.draftDVS,
-          motorAprobaciones: exp?.motorAprobaciones ?? {},
-          m1Huella: typeof a.m1?.generacion?.huella === "string" ? a.m1.generacion.huella : null,
-        }),
-      }
-    : a.impacto;
+  const borradorCabe = () =>
+    borradorCabeEnCopia({
+      draftDVS: exp?.draftDVS,
+      motorAprobaciones: exp?.motorAprobaciones ?? {},
+      m1Huella: typeof a.m1?.generacion?.huella === "string" ? a.m1.generacion.huella : null,
+    });
+  let impacto = accion === "desvincular" && a.impacto.hayBorrador ? { ...a.impacto, copiaSeGuardara: borradorCabe() } : a.impacto;
+  // C4c-0b: the same condition that asks for the previous version; never promised if the motors draft would not fit.
+  if (c.registraHistorial === true && hayAlgoQueVersionarAlDesvincular(exp as never) && (!a.impacto.hayBorrador || borradorCabe())) {
+    impacto = { ...impacto, copiaDelEstado: true };
+  }
   return { accion: decision, lineas: lineasImpactoM1(impacto, accion), huella: huellaActual };
 }
 

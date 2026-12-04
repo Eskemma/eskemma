@@ -8,7 +8,7 @@
 //
 // Also the small pure decisions of the automatic import («pest_analysis_id» in the URL).
 
-import { MENSAJE_FASE_CERRADA_REEMPLAZO, type RespuestaGuardado } from "./guardadoHonesto";
+import { CODIGO_HISTORIAL_NO_CONFIRMADO, MENSAJE_FASE_CERRADA_REEMPLAZO, type RespuestaGuardado } from "./guardadoHonesto";
 import { clasificarFallo, TEXTO_SESION } from "./textosAcceso";
 import { MENSAJE_F2_IMPORT_CON_PENDIENTE, MENSAJE_F2_IMPORT_YA_VINCULADO } from "./textosVinculo";
 import { AVISO_ORIGEN_VENCIDO_IMPORT, AVISO_ORIGEN_VENCIDO_SIN_RAZONES, leerRazonesOrigen } from "@/lib/centinela/pestel/textosOrigen";
@@ -164,6 +164,11 @@ export type DecisionConfirmacionImport =
   /** Keep the modal open and show the message; `reintentable` means «Confirmar» may be pressed again. */
   | { tipo: "error"; mensaje: string; reintentable: boolean };
 
+export const TEXTO_IMPORT_HISTORIAL_COLISION =
+  "No se pudo CONFIRMAR el registro del historial. No se importó nada; vuelve a intentarlo.";
+export const TEXTO_IMPORT_HISTORIAL_INCONSISTENTE =
+  "No se pudo CONFIRMAR el registro del historial. No se importó nada. Si vuelve a pasar, no insistas: hay que revisarlo.";
+
 /**
  * What the modal does when the CONFIRMED import request did not succeed. It never closes in silence. A lost
  * response (network, 5xx, gateway) says «No se pudo CONFIRMAR…» and claims neither that the import happened nor
@@ -175,6 +180,16 @@ export function decidirConfirmacionImport(resp: RespuestaGuardado, datos: Record
     mensaje: `No se pudo CONFIRMAR la importación del análisis de Centinela: ${porQue}. No se puede saber si se completó; puedes volver a intentarlo o recargar la página para verificar el estado.`,
     reintentable: true,
   });
+  // C4c-0b: the history could not be registered, so the whole import was aborted. Decided by CODE, before the status
+  // (it comes as 409 = try again, or 500 = do not insist).
+  if (resp.tipo === "respuesta" && resp.codigo === CODIGO_HISTORIAL_NO_CONFIRMADO) {
+    const reintentable = resp.status === 409;
+    return {
+      tipo: "error",
+      mensaje: reintentable ? TEXTO_IMPORT_HISTORIAL_COLISION : TEXTO_IMPORT_HISTORIAL_INCONSISTENTE,
+      reintentable,
+    };
+  }
   const clase = clasificarFallo(resp);
   if (clase === "sin_conexion") return incierto("sin conexión con el servidor");
   if (clase === "sin_respuesta_valida") return incierto("el servidor no dio una respuesta válida");

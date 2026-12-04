@@ -76,7 +76,7 @@ describe("import-pestel — una sola confirmación", () => {
     const r = await llamar({ confirmar: true, huella: cuerpo.huella });
     expect(r.status).toBe(200);
     const d = db.updates().find((u) => u.path === P)!.data;
-    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: "TS" });
+    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: expect.any(Date) });
     expect(d["phases.exploracion.draftDVS"]).toBe("__DELETE__");
     expect(d).not.toHaveProperty("phases.exploracion.dvs");
   });

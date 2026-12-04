@@ -17,9 +17,11 @@ export interface ValoresCampo {
   delete: () => unknown;
 }
 
-export function camposNuevoM1(fv: ValoresCampo): Record<string, unknown> {
+// `creadoEn` (C4c-0b): a writer that also registers a history version passes its single instant (a `Date`, which the
+// Admin SDK stores as a Timestamp), so the document and the version say the same moment.
+export function camposNuevoM1(fv: ValoresCampo, creadoEn?: Date): Record<string, unknown> {
   return {
-    "phases.exploracion.m1": { creadoEn: fv.serverTimestamp() },
+    "phases.exploracion.m1": { creadoEn: creadoEn ?? fv.serverTimestamp() },
     "phases.exploracion.motorAprobaciones": {},
     "phases.exploracion.draftDVS": fv.delete(),
   };

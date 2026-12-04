@@ -8,9 +8,13 @@ import { getSessionFromRequest } from "@/lib/server/auth-helpers";
 import { getProject } from "@/lib/moddulo/project";
 import { exploracionCerrada, respuestaFaseCerrada } from "@/lib/moddulo/faseCerrada";
 import { adminDb } from "@/lib/firebase-admin";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import type { MapaPESTEL, LinkedSourceRef } from "@/types/moddulo.types";
 import { camposNuevoM1 } from "@/lib/moddulo/m1Escritura";
+import { aplicarVersion } from "@/lib/versionado/registrar";
+import { esMismaImportacion, motivoDeImportacion, prepararM1Nuevo } from "@/lib/moddulo/versionado/m1Nuevo";
+import { respuestaDeErrorHistorial } from "@/lib/moddulo/versionado/respuestaHistorial";
+import { FASE_F2 } from "@/lib/moddulo/versionado/artefactosF2";
 import { decidirCandadoM1Servidor, respuestaCandadoM1, type DecisionCandadoM1Servidor } from "@/lib/moddulo/candadoM1Servidor";
 import { transformToMapaPESTEL, type RawDimension, type RawAdjustment } from "@/lib/centinela/pestel/transformToMapaPESTEL";
 import { aplicarVinculoUnico, prepararVinculoUnico } from "@/lib/centinela/pestel/vinculoUnico";
@@ -121,7 +125,7 @@ export async function POST(request: NextRequest) {
 
     if (!sameLinkedProject) {
       if (!confirmReplace && !confirmaConHuella) {
-        const d = decidirCandadoM1Servidor(project.phases?.exploracion, "vincular", { confirmar: false, huella: null });
+        const d = decidirCandadoM1Servidor(project.phases?.exploracion, "vincular", { confirmar: false, huella: null, registraHistorial: true });
         return conOrigen(
           NextResponse.json(
             {
@@ -155,7 +159,7 @@ export async function POST(request: NextRequest) {
   // Gate de origen, fuera de la transacción. Si el candado H15 también pide confirmación, gana (va primero) y su
   // 409 lleva además las razones de origen: UNA sola confirmación para las dos cosas.
   if (origenFuera.accion !== "continuar") {
-    const h15Fuera = decidirCandadoM1Servidor(project.phases?.exploracion, "vincular", { confirmar: body.confirmar, huella: body.huella });
+    const h15Fuera = decidirCandadoM1Servidor(project.phases?.exploracion, "vincular", { confirmar: body.confirmar, huella: body.huella, registraHistorial: true });
     const motivo = mismoAnalisisCambiado ? "analisis_cambio" : undefined;
     if (h15Fuera.accion !== "continuar") return conOrigen(respuestaCandadoM1(h15Fuera), origenFuera, motivo);
     return conOrigen(respuestaCandadoOrigen(origenFuera), undefined, motivo);
@@ -193,16 +197,22 @@ export async function POST(request: NextRequest) {
     | "pestel_ya_vinculado"
     | "moddulo_con_pendiente"
     | "analisis_no_encontrado"
+    | { yaImportado: LinkedSourceRef<MapaPESTEL> }
     | { candado: Exclude<DecisionCandadoM1Servidor, { accion: "continuar" }>; origen?: Exclude<DecisionCandadoOrigen, { accion: "continuar" }> }
     | { origen: Exclude<DecisionCandadoOrigen, { accion: "continuar" }> };
   const analysisRef = adminDb.collection("pestel_analyses").doc(pestAnalysisId);
-  const resultado = await adminDb.runTransaction(async (tx): Promise<Resultado> => {
+  const transaccion = async (tx: Transaction): Promise<Resultado> => {
     const snap = await tx.get(ref);
     if (!snap.exists || snap.data()?.deletedAt) return "no_encontrado";
     const exp = snap.data()?.phases?.exploracion;
     if (exploracionCerrada(exp)) return "fase_cerrada";
 
     const linkedAhora = exp?.linkedSource as LinkedSourceRef<MapaPESTEL> | undefined;
+    // C4c-0b: a double send. Both requests passed the check above; the second one finds here exactly what it was going
+    // to write, so it writes nothing and registers no second version.
+    if (linkedAhora && esMismaImportacion(linkedAhora, { sourceId: pestProjectId, sourceAnalysisId: pestAnalysisId, huellaFuente: huellaActual })) {
+      return { yaImportado: linkedAhora };
+    }
 
     // Unicidad del vínculo: el PESTEL es del usuario y no apunta a OTRO Moddulo; el PESTEL (T22) que este
     // Moddulo tenía antes se desliga si todavía lo reclamaba. Lecturas antes de escrituras.
@@ -225,13 +235,24 @@ export async function POST(request: NextRequest) {
     const vigenteTx = await leerVigenteParaGate((q) => tx.get(q), adminDb, datosTx, { tolerarFallo: false });
     const og = decidirCandadoOrigen({ ...datosTx, id: pestAnalysisId }, vigenteTx, { confirmarOrigen: body.confirmarOrigen, huellaOrigen: body.huellaOrigen });
 
-    const d = decidirCandadoM1Servidor(exp, "vincular", { confirmar: body.confirmar, huella: body.huella });
+    const d = decidirCandadoM1Servidor(exp, "vincular", { confirmar: body.confirmar, huella: body.huella, registraHistorial: true });
     if (d.accion !== "continuar") return { candado: d, ...(og.accion !== "continuar" ? { origen: og } : {}) };
     if (og.accion !== "continuar") return { origen: og };
+    // History (C4c-0b). Its read goes before the first write. ONE instant for the document and the version.
+    const instante = new Date();
+    const versionado = aplicarVersion(tx, await prepararM1Nuevo(tx, {
+      raiz: ref,
+      datosRaiz: snap.data() as Record<string, unknown> | undefined,
+      linkedSource,
+      uid: session.uid,
+      instante,
+      motivo: motivoDeImportacion(linkedAhora, pestProjectId),
+    }));
     tx.update(ref, {
+      ...versionado.updatesRaiz,
       "phases.exploracion.linkedSource": linkedSource,
       "phases.exploracion.xpctoSnapshotAtGeneration": JSON.stringify(project.xpcto ?? {}),
-      ...camposNuevoM1(FieldValue),
+      ...camposNuevoM1(FieldValue, instante),
       // Ya no hace falta el puntero de "deshacer desvinculación" — este
       // import (primero, re-sync, o restauración manual) ya es el vínculo vigente.
       "phases.exploracion.lastUnlinkedLinkedSource": FieldValue.delete(),
@@ -241,7 +262,15 @@ export async function POST(request: NextRequest) {
     // Moddulo apuntaba a un PESTEL que no lo reconocía).
     aplicarVinculoUnico(tx, adminDb, FieldValue, { pestelProjectId: pestProjectId, modduloProjectId: projectId }, plan);
     return "ok";
-  });
+  };
+  let resultado: Resultado;
+  try {
+    resultado = await adminDb.runTransaction(transaccion);
+  } catch (err) {
+    const respuesta = respuestaDeErrorHistorial(err, { projectId, fase: FASE_F2, ruta: "import-pestel" });
+    if (respuesta) return respuesta;
+    throw err;
+  }
   if (resultado === "pestel_no_encontrado") {
     return NextResponse.json({ error: "Sin permisos para este análisis PESTEL" }, { status: 403 });
   }
@@ -258,6 +287,9 @@ export async function POST(request: NextRequest) {
   if (resultado === "fase_cerrada") return respuestaFaseCerrada();
   if (resultado === "analisis_no_encontrado") {
     return NextResponse.json({ error: "Análisis PESTEL no encontrado" }, { status: 404 });
+  }
+  if (typeof resultado === "object" && "yaImportado" in resultado) {
+    return NextResponse.json({ linkedSource: resultado.yaImportado, idempotente: true }, { status: 200 });
   }
   if (typeof resultado === "object") {
     // Mismo análisis, contenido distinto: la pantalla lo dice con su propio texto («cambió», no «otro análisis»).

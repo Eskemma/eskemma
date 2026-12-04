@@ -34,6 +34,8 @@ export interface EstadoParaImpactoM1 {
    * fingerprint): the copy is made by the route at write time under its own rule, so the sentence cannot invalidate a confirmation.
    */
   copiaSeGuardara?: boolean;
+  /** C4c-0b — «vincular» by a route that saves the current analysis in the history before replacing it. */
+  copiaDelEstado?: boolean;
 }
 
 export const ETIQUETA_DIMENSION: Record<string, string> = {
@@ -92,7 +94,9 @@ export function lineasImpactoM1(e: EstadoParaImpactoM1, accion: AccionM1): strin
     }
     if (e.aprobada) lineas.push("Se perderá la aprobación del análisis.");
     const motores = lineaMotores(e, accion);
-    if (motores) lineas.push(motores);
+    const conCopia = accion === "vincular" && e.copiaDelEstado === true;
+    if (motores) lineas.push(conCopia && e.hayBorrador ? `${motores} ${FRASE_COPIA_HISTORIAL}` : motores);
+    if (conCopia && !e.hayBorrador) lineas.push(FRASE_COPIA_HISTORIAL);
   }
   if (e.hayDvs) lineas.push("El Reporte F2 finalizado no cambia hasta que lo vuelvas a finalizar.");
   return lineas;
