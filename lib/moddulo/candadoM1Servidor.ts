@@ -23,7 +23,7 @@ import {
 
 export type DecisionCandadoM1Servidor =
   | { accion: "continuar" }
-  | { accion: "requiere_confirmacion" | "huella_vencida"; lineas: string[]; huella: string };
+  | { accion: "requiere_confirmacion" | "huella_vencida"; lineas: string[]; huella: string; sinAnalisis?: true };
 
 export function decidirCandadoM1Servidor(
   exp: ExploracionParaM1 | undefined,
@@ -33,8 +33,10 @@ export function decidirCandadoM1Servidor(
     huella: unknown;
     /** unlink-pestel: asks even on a clean project. */
     siempre?: boolean;
-    /** C4c-0b: the calling route saves the current state in the history before replacing it (only `import-pestel` today). */
+    /** C4c-0b: the calling route saves the current state in the history before replacing it (import-pestel, link-moddulo). */
     registraHistorial?: boolean;
+    /** C4c-0b: link-moddulo found no analysis, so it only replaces `linkedSource` (motors and `m1` stay). */
+    sinAnalisis?: boolean;
   }
 ): DecisionCandadoM1Servidor {
   const a = analizarM1(exp);
@@ -56,10 +58,18 @@ export function decidirCandadoM1Servidor(
     });
   let impacto = accion === "desvincular" && a.impacto.hayBorrador ? { ...a.impacto, copiaSeGuardara: borradorCabe() } : a.impacto;
   // C4c-0b: the same condition that asks for the previous version; never promised if the motors draft would not fit.
-  if (c.registraHistorial === true && hayAlgoQueVersionarAlDesvincular(exp as never) && (!a.impacto.hayBorrador || borradorCabe())) {
-    impacto = { ...impacto, copiaDelEstado: true };
-  }
-  return { accion: decision, lineas: lineasImpactoM1(impacto, accion), huella: huellaActual };
+  // Without an analysis nothing but the current map is removed (the draft is not destroyed): the sentence needs a map.
+  const hayCopia = c.sinAnalisis === true
+    ? a.impacto.hayPayload
+    : hayAlgoQueVersionarAlDesvincular(exp as never) && (!a.impacto.hayBorrador || borradorCabe());
+  if (c.registraHistorial === true && hayCopia) impacto = { ...impacto, copiaDelEstado: true };
+  if (c.sinAnalisis === true) impacto = { ...impacto, sinAnalisis: true };
+  return {
+    accion: decision,
+    lineas: lineasImpactoM1(impacto, accion),
+    huella: huellaActual,
+    ...(c.sinAnalisis === true ? { sinAnalisis: true as const } : {}),
+  };
 }
 
 /** The 409 of the lock: same codes and shape as m1-reopen. Nothing was written. */
@@ -69,6 +79,7 @@ export function respuestaCandadoM1(d: Exclude<DecisionCandadoM1Servidor, { accio
       error: d.accion === "huella_vencida" ? "reemplazo_huella_vencida" : "reemplazo_requiere_confirmacion",
       lineas: d.lineas,
       huella: d.huella,
+      ...(d.sinAnalisis ? { sinAnalisis: true } : {}),
     },
     { status: 409 }
   );

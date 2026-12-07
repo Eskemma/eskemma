@@ -10,7 +10,11 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
 import { adminDb } from "@/lib/firebase-admin";
 import { camposNuevoM1 } from "@/lib/moddulo/m1Escritura";
-import { FieldValue } from "firebase-admin/firestore";
+import { motivoDeImportacion, prepararM1Nuevo, prepararVinculoSinAnalisis } from "@/lib/moddulo/versionado/m1Nuevo";
+import { respuestaDeErrorHistorial } from "@/lib/moddulo/versionado/respuestaHistorial";
+import { FASE_F2 } from "@/lib/moddulo/versionado/artefactosF2";
+import { aplicarVersion } from "@/lib/versionado/registrar";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { getProject } from "@/lib/moddulo/project";
 import { exploracionCerrada, respuestaFaseCerrada } from "@/lib/moddulo/faseCerrada";
 import { decidirCandadoM1Servidor, respuestaCandadoM1, type DecisionCandadoM1Servidor } from "@/lib/moddulo/candadoM1Servidor";
@@ -152,6 +156,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     console.error("[link-moddulo] error buscando análisis para projectId:", projectId, err);
   }
 
+  // C4c-0b: without an analysis this route only replaces `linkedSource` (a failed search lands here too: H-V122).
+  const sinAnalisis = !(latestAnalysisId && latestAnalysisData);
+
   // T7 C2 — gate de origen (H-P1): CONFIRMA, no bloquea. Misma función fuera y dentro de la transacción. Orden de
   // rechazos: fase cerrada → candado H15 → gate de origen. Fuera solo se evalúa cuando la transacción no tomaría antes
   // una rama idempotente o de conflicto (mismo análisis o mapa de otra versión ya importado) y cuando el candado H15
@@ -160,7 +167,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (latestAnalysisId && latestAnalysisData && !(linkedPrevio?.payload && linkedPrevio.sourceAnalysisId)) {
     const vigenteFuera = await leerVigenteParaGate((q) => q.get(), adminDb, latestAnalysisData, { tolerarFallo: true });
     const origenFuera = decidirCandadoOrigen({ ...latestAnalysisData, id: latestAnalysisId }, vigenteFuera, { confirmarOrigen: body.confirmarOrigen, huellaOrigen: body.huellaOrigen });
-    const h15Fuera = decidirCandadoM1Servidor(modduloProject.phases?.exploracion, "vincular", { confirmar: body.confirmar, huella: body.huella });
+    const h15Fuera = decidirCandadoM1Servidor(modduloProject.phases?.exploracion, "vincular", { confirmar: body.confirmar, huella: body.huella, registraHistorial: true, sinAnalisis });
     if (origenFuera.accion !== "continuar" && h15Fuera.accion === "continuar") return respuestaCandadoOrigen(origenFuera);
   }
 
@@ -173,6 +180,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const updatePayload: Record<string, unknown> = {
     updatedAt: FieldValue.serverTimestamp(),
   };
+  // C4c-0b: ONE instant for the new M1 (`creadoEn`) and its history version.
+  const instante = new Date();
 
   if (latestAnalysisId && latestAnalysisData) {
     const mapaPESTEL = transformToMapaPESTEL(
@@ -189,7 +198,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // M1 puede estar reemplazando uno de origen express (upgrade): el M1 vinculado es un M1 NUEVO en
     // borrador (m1Escritura.ts) y el borrador de motores y las aprobaciones hechos contra el anterior
     // se descartan; el Reporte F2 finalizado (`dvs`) no se toca.
-    Object.assign(updatePayload, camposNuevoM1(FieldValue));
+    Object.assign(updatePayload, camposNuevoM1(FieldValue, instante));
   }
   updatePayload["phases.exploracion.linkedSource"] = linkedSource;
 
@@ -218,7 +227,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     | { origen: Exclude<DecisionCandadoOrigen, { accion: "continuar" }> }
     | { candado: Exclude<DecisionCandadoM1Servidor, { accion: "continuar" }> };
 
-  const resultado = await adminDb.runTransaction(async (tx): Promise<ResultadoVinculo> => {
+  const transaccion = async (tx: Transaction): Promise<ResultadoVinculo> => {
     const pestelTx = await tx.get(pestelRef);
     const modduloTx = await tx.get(modduloRef);
 
@@ -260,6 +269,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const candado = decidirCandadoM1Servidor(modduloTx.data()?.phases?.exploracion, "vincular", {
       confirmar: body.confirmar,
       huella: body.huella,
+      registraHistorial: true,
+      sinAnalisis,
     });
     if (candado.accion !== "continuar") return { candado };
 
@@ -273,11 +284,25 @@ export async function POST(request: NextRequest, context: RouteContext) {
       if (og.accion !== "continuar") return { origen: og };
     }
 
-    tx.update(modduloRef, updatePayload);
+    // History (C4c-0b). Built from the document re-read HERE; its read goes before the first write.
+    const entrada = { raiz: modduloRef, datosRaiz: modduloTx.data() as Record<string, unknown> | undefined, linkedSource, uid: session.uid, instante };
+    const versionado = aplicarVersion(tx, sinAnalisis
+      ? await prepararVinculoSinAnalisis(tx, entrada)
+      : await prepararM1Nuevo(tx, { ...entrada, motivo: motivoDeImportacion(linkedActual, projectId) }));
+
+    tx.update(modduloRef, { ...updatePayload, ...versionado.updatesRaiz });
     // Write back to PESTEL project
     tx.update(pestelRef, { modduloProjectId, updatedAt: FieldValue.serverTimestamp() });
     return "ok";
-  });
+  };
+  let resultado: ResultadoVinculo;
+  try {
+    resultado = await adminDb.runTransaction(transaccion);
+  } catch (err) {
+    const respuesta = respuestaDeErrorHistorial(err, { projectId: modduloProjectId, fase: FASE_F2, ruta: "link-moddulo" });
+    if (respuesta) return respuesta;
+    throw err;
+  }
 
   if (typeof resultado === "object") return "origen" in resultado ? respuestaCandadoOrigen(resultado.origen) : respuestaCandadoM1(resultado.candado);
   switch (resultado) {

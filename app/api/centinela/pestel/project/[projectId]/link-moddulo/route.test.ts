@@ -146,7 +146,7 @@ describe("POST link-moddulo — escritura", () => {
     const r = await POST(req({ modduloProjectId: "m1" }), ctx);
     expect(r.status).toBe(201);
     const m = mockDb.updates().find((x) => x.path === "moddulo_projects/m1")!.data;
-    expect(m["phases.exploracion.m1"]).toEqual({ creadoEn: "TS" });
+    expect(m["phases.exploracion.m1"]).toEqual({ creadoEn: expect.any(Date) });
     expect(m["phases.exploracion.draftDVS"]).toBe("__DELETE__");
     expect(m).not.toHaveProperty("phases.exploracion.dvs");
   });

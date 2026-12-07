@@ -36,6 +36,11 @@ export interface EstadoParaImpactoM1 {
   copiaSeGuardara?: boolean;
   /** C4c-0b — «vincular» by a route that saves the current analysis in the history before replacing it. */
   copiaDelEstado?: boolean;
+  /**
+   * C4c-0b — «vincular» a PESTEL project where no analysis was found: only `linkedSource` is replaced. The motors draft,
+   * their approvals and the `m1` record stay, so the lines say nothing about them. Not part of the fingerprint.
+   */
+  sinAnalisis?: boolean;
 }
 
 export const ETIQUETA_DIMENSION: Record<string, string> = {
@@ -77,7 +82,9 @@ function lineaMotores(e: EstadoParaImpactoM1, accion: AccionM1): string | null {
  */
 export function lineasImpactoM1(e: EstadoParaImpactoM1, accion: AccionM1): string[] {
   const lineas: string[] = [];
-  if (accion === "reabrir") {
+  if (accion === "vincular" && e.sinAnalisis === true) {
+    if (e.copiaDelEstado === true) lineas.push(FRASE_COPIA_HISTORIAL);
+  } else if (accion === "reabrir") {
     lineas.push("Se perderá la aprobación del análisis; podrás aprobarlo de nuevo.");
     if (e.hayBorrador || e.motoresAprobados.length > 0) {
       lineas.push("M2–M5 quedarán en pausa mientras esté abierto.");

@@ -68,8 +68,9 @@ exports[`link-moddulo — caracterización 0b > sobre un express: 409 y, confirm
     "error": "reemplazo_requiere_confirmacion",
     "huella": "ee16a1230c9ee711adc571bd9bf347a8d5af6917663ab20d6ac2ecf05c998848",
     "lineas": [
-      "Se descartarán el borrador de motores y las aprobaciones de M2.",
+      "Se guardará una copia en el historial.",
     ],
+    "sinAnalisis": true,
   },
   "status": 409,
   "updates": 0,
@@ -110,7 +111,7 @@ exports[`link-moddulo — caracterización 0b > sobre un express: 409 y, confirm
     "error": "reemplazo_requiere_confirmacion",
     "huella": "ee16a1230c9ee711adc571bd9bf347a8d5af6917663ab20d6ac2ecf05c998848",
     "lineas": [
-      "Se descartarán el borrador de motores y las aprobaciones de M2.",
+      "Se descartarán el borrador de motores y las aprobaciones de M2. Se guardará una copia en el historial.",
     ],
   },
   "status": 409,

@@ -72,7 +72,7 @@ describe("link-moddulo — candado de vincular", () => {
     const r = await post({ confirmar: true, huella: cuerpo.huella });
     expect(r.status).toBe(201);
     const d = db.updates().find((u) => u.path === "moddulo_projects/m1")!.data;
-    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: "TS" });
+    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: expect.any(Date) });
     expect(d["phases.exploracion.draftDVS"]).toBe("__DELETE__");
     expect(db.updates().find((u) => u.path === "pestel_projects/pest1")!.data.modduloProjectId).toBe("m1");
   });

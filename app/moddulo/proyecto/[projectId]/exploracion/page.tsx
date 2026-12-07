@@ -14,7 +14,7 @@ import { leerRespuestaGuardado } from "@/lib/moddulo/leerRespuestaGuardado";
 import { dimensionEditada, aFecha, elegirMapaParaCriterios } from "@/lib/moddulo/m1Aprobacion";
 import { requiereConfirmacionM1, type EstadoParaImpactoM1 } from "@/lib/moddulo/impactoM1";
 import { LIMITE_ABORTAR_S, MENSAJE_ESPERA_EXCEDIDA } from "@/lib/moddulo/esperaMotores";
-import { estadoImpactoDesdePantalla, mensajeRechazoVincularCentinela, textoModalM1, textoModalPendiente } from "@/lib/moddulo/textosModalM1";
+import { estadoImpactoDesdePantalla, mensajeOrigenSinConfirmacionEnSelector, mensajeRechazoVincularCentinela, textoModalM1, textoModalPendiente, textoPrimerPasoVincular } from "@/lib/moddulo/textosModalM1";
 import {
   ROTULO_CONFIANZA_IA,
   mensajeAreaMotores,
@@ -63,7 +63,7 @@ import MotoresSequentialView from "./components/MotoresSequentialView";
 import M1Pie from "./components/M1Pie";
 import ModalM1 from "./components/ModalM1";
 import { decidirConfirmacionImport, decidirFranjaImport, decidirSondeo, avisoOrigenVencido, esCodigoOrigen, leerConfirmacionImport, urlAlCancelarImport, type AccionSondeo, type OrigenImport } from "@/lib/moddulo/sondeoCandado";
-import { avisosDeOrigenParaModal } from "@/lib/centinela/pestel/textosOrigen";
+import { avisosDeOrigenParaModal, leerRazonesOrigen } from "@/lib/centinela/pestel/textosOrigen";
 import { crearControlImportAuto } from "@/lib/moddulo/controlImportAuto";
 import { debeEnviar } from "@/lib/moddulo/textosAcceso";
 import { decidirAvisoXpcto, diffsXpctoDeProyecto } from "@/lib/moddulo/avisoXpcto";
@@ -3618,7 +3618,7 @@ function LinkExistingPestelModal({ projectId, projectType, projectTerritory, imp
   // confirmation from commit 4; a 409 brings ITS lines and fingerprint and the step is shown again.
   const necesitaM1 = requiereConfirmacionM1(impacto, "vincular");
   const [m1Target, setM1Target] = useState<PestelPickerProject | null>(null);
-  const [m1Server, setM1Server] = useState<{ lineas?: string[]; huella: string | null; aviso: string | null } | null>(null);
+  const [m1Server, setM1Server] = useState<{ lineas?: string[]; huella: string | null; aviso: string | null; sinAnalisis?: boolean } | null>(null);
   const [forzarTerritorio, setForzarTerritorio] = useState(false);
   const [projects, setProjects] = useState<(PestelPickerProject & { tipoOk: boolean; territoryMatch: TerritoryMatchKind })[]>([]);
   const [loading, setLoading] = useState(true);
@@ -3677,15 +3677,24 @@ function LinkExistingPestelModal({ projectId, projectType, projectTerritory, imp
         router.refresh();
         return;
       }
-      const err = (await res.json()) as { error?: string; message?: string; lineas?: string[]; huella?: string };
+      const err = (await res.json()) as { error?: string; message?: string; lineas?: string[]; huella?: string; sinAnalisis?: boolean; razones?: unknown };
       if (res.status === 409 && (err.error === "reemplazo_requiere_confirmacion" || err.error === "reemplazo_huella_vencida")) {
         setForzarTerritorio(force);
         setM1Server({
           lineas: Array.isArray(err.lineas) ? err.lineas : undefined,
           huella: typeof err.huella === "string" ? err.huella : null,
+          sinAnalisis: err.sinAnalisis === true,
           aviso: err.error === "reemplazo_huella_vencida" ? "El estado del análisis cambió. No se vinculó nada: revisa lo que se perderá y confirma de nuevo." : null,
         });
         setM1Target(target);
+        return;
+      }
+      // H-V123: the origin gate cannot be confirmed here yet; say its reasons instead of «try again».
+      const razonesOrigen = res.status === 409 ? leerRazonesOrigen(err.razones) : undefined;
+      if (razonesOrigen) {
+        setM1Target(null);
+        setM1Server(null);
+        setLinkError(mensajeOrigenSinConfirmacionEnSelector(razonesOrigen));
         return;
       }
       setLinkError(mensajeRechazoVincularCentinela({ status: res.status, codigo: err.error }) ?? err.message ?? "No se pudo vincular. Intenta de nuevo.");
@@ -3734,7 +3743,10 @@ function LinkExistingPestelModal({ projectId, projectType, projectTerritory, imp
         </div>
 
         {m1Target && (() => {
-          const t = textoModalM1("vincular", impacto, { nombre: m1Target.nombre, lineasServidor: m1Server?.lineas });
+          // C4c-0b: before the server answers the screen promises nothing; afterwards the server's lines rule.
+          const t = m1Server
+            ? textoModalM1("vincular", impacto, { nombre: m1Target.nombre, lineasServidor: m1Server.lineas, sinAnalisis: m1Server.sinAnalisis })
+            : textoPrimerPasoVincular(m1Target.nombre);
           return (
             <div className="p-5 flex flex-col gap-3">
               <p className="font-semibold text-sm text-black-eske dark:text-[#EAF2F8]">{t.titulo}</p>

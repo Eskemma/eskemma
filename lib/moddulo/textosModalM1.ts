@@ -13,7 +13,8 @@ import {
 } from "./impactoM1";
 import type { EstadoM1 } from "./m1Aprobacion";
 import { MENSAJE_FASE_CERRADA_REEMPLAZO } from "./guardadoHonesto";
-import { CONFIRMAR_ORIGEN, INTRO_CONFIRMAR_ORIGEN, TITULO_CONFIRMAR_ORIGEN } from "@/lib/centinela/pestel/textosOrigen";
+import { CONFIRMAR_ORIGEN, INTRO_CONFIRMAR_ORIGEN, TITULO_CONFIRMAR_ORIGEN, textosDeRazones } from "@/lib/centinela/pestel/textosOrigen";
+import type { RazonImportabilidad } from "@/lib/centinela/pestel/importabilidad";
 
 export interface TextoModalM1 {
   titulo: string;
@@ -38,6 +39,8 @@ export interface OpcionesModalM1 {
   origenCambio?: boolean;
   /** T7 C2: las razones del gate de origen, ya redactadas y sin duplicar el aviso de origen (`avisosDeOrigenParaModal`). */
   avisosOrigen?: string[];
+  /** C4c-0b — the server said there is no analysis in the PESTEL project being linked. */
+  sinAnalisis?: boolean;
 }
 
 export const MENSAJE_VINCULAR_CENTINELA_CON_EDICIONES =
@@ -82,6 +85,16 @@ function textoBaseModalM1(accion: AccionM1, e: EstadoParaImpactoM1, o: OpcionesM
         confirmar: "Generar análisis nuevo",
       };
     case "vincular":
+      if (o.sinAnalisis) {
+        const base0 = "No se encontró un análisis en ese proyecto de PESTEL, la app del Hub Centinela.";
+        return {
+          ...base,
+          titulo: "¿Vincular sin análisis?",
+          intro: [e.hayPayload ? `${base0} Se vinculará y se quitará el análisis actual de este proyecto.` : `${base0} Se vinculará; no se importará nada.`],
+          cierre: null,
+          confirmar: "Vincular",
+        };
+      }
       if (o.origenCambio) {
         return {
           ...base,
@@ -117,6 +130,30 @@ function textoBaseModalM1(accion: AccionM1, e: EstadoParaImpactoM1, o: OpcionesM
         confirmar: "Desvincular",
       };
   }
+}
+
+/**
+ * C4c-0b — first step of «Vincular con análisis independiente», built by the screen. The screen does not know whether the
+ * chosen PESTEL project has an analysis, so it promises nothing (no import, no losses, no history copy): the true lines
+ * come with the server's confirmation.
+ */
+export function textoPrimerPasoVincular(nombre?: string): TextoModalM1 {
+  return {
+    titulo: "¿Vincular este proyecto de PESTEL, la app del Hub Centinela?",
+    intro: [
+      `Vas a vincular ${nombre ? `«${nombre}»` : "ese proyecto"} con este proyecto, que ya tiene trabajo en la Fase 2.`,
+      "Al continuar, si algo se fuera a reemplazar o quitar, te lo mostraremos antes de hacer cualquier cambio.",
+    ],
+    lineas: [],
+    cierre: null,
+    confirmar: "Continuar",
+    cancelar: "Cancelar",
+  };
+}
+
+/** H-V123 — the F2 picker cannot confirm the origin gate yet: at least it says why nothing was linked. */
+export function mensajeOrigenSinConfirmacionEnSelector(razones: readonly RazonImportabilidad[]): string {
+  return `No se vinculó nada: este análisis pide una confirmación que esta ventana todavía no ofrece. ${textosDeRazones(razones).join(" ")}`;
 }
 
 /** Facts the screen already has (project GET + its `m1` summary) to build the modal state. */

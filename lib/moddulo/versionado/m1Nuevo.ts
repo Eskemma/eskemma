@@ -1,6 +1,6 @@
 // lib/moddulo/versionado/m1Nuevo.ts
 // C4c-0b — SERVER-ONLY. Registro en el historial del acto de poner un análisis NUEVO en la Fase 2. Lo usa `import-pestel`
-// (0b-1b); `link-moddulo` lo adopta en 0b-2 y `generate-m1-express` en 0b-3. Mismo patrón que `unlink-pestel`: el llamador pasa el documento RELEÍDO dentro de su
+// (0b-1b) y `link-moddulo` (0b-2); `generate-m1-express` lo adopta en 0b-3. Mismo patrón que `unlink-pestel`: el llamador pasa el documento RELEÍDO dentro de su
 // transacción y llama ANTES de su primera escritura.
 //
 // En el contenido de las versiones no entra ningún campo nuevo: `origen` y `generadoEn` salen de `estadoF2M1`.
@@ -115,6 +115,43 @@ export async function prepararM1Nuevo(tx: Transaction, i: EntradaM1Nuevo): Promi
         ...(conPrevio ? { estadoPrevio: estadoF2M1(exp), vivoPrevio: vivoF2M1(exp) } : {}),
       },
       ...(copia ? [{ artefacto: NOMBRE_F2_MOTORES, ...copia }] : []),
+    ],
+  });
+}
+
+/**
+ * C4c-0b-2 — `link-moddulo` when no analysis was found in the PESTEL project: ONLY `linkedSource` is replaced. The `m1`
+ * record, the motors draft and their approvals stay, so there is no motors copy and nothing is reported as discarded.
+ * The previous version keeps the analysis map that disappears.
+ */
+export async function prepararVinculoSinAnalisis(tx: Transaction, i: Omit<EntradaM1Nuevo, "motivo">): Promise<PlanVersion> {
+  const phases = i.datosRaiz?.phases as Record<string, unknown> | undefined;
+  const exp = phases?.exploracion as (ExploracionCruda & ExploracionParaM1 & { dvs?: unknown; revision?: unknown }) | undefined;
+  const expDespues: ExploracionCruda = { ...(exp as ExploracionCruda | undefined), linkedSource: i.linkedSource };
+  const conPrevio = hayAlgoQueVersionarAlDesvincular(exp) || !!exp?.revision;
+  return prepararVersion(tx, {
+    raiz: i.raiz,
+    datosRaiz: i.datosRaiz,
+    punteroCampo: PUNTERO_F2,
+    ambito: AMBITO_F2,
+    fase: FASE_F2,
+    tipoCambio: "ajuste_manual",
+    por: i.uid,
+    fuente: "usuario",
+    motivo: MOTIVO_VINCULO_SIN_ANALISIS,
+    detalle: detalleDesvinculacion({
+      aprobacion: exp?.m1?.aprobacion ?? null,
+      motoresAprobados: [],
+      hayBorrador: false,
+      hayReporteF2: !!exp?.dvs,
+    }),
+    artefactos: [
+      {
+        artefacto: NOMBRE_F2_M1,
+        ...estadoF2M1(expDespues, { aprobado: false, por: i.uid, en: i.instante.toISOString() }),
+        vivo: vivoF2M1(expDespues),
+        ...(conPrevio ? { estadoPrevio: estadoF2M1(exp), vivoPrevio: vivoF2M1(exp) } : {}),
+      },
     ],
   });
 }

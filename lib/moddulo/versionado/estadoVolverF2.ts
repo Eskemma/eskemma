@@ -29,6 +29,8 @@ import type { ArtefactoDeFila, FilaHistorial } from "@/lib/versionado/lectura";
 export const NOMBRE_ARTEFACTO_F2_M1 = "f2M1";
 /** `motivo` (código interno del evento) de «Desvincular»: su versión f2M1 es la «sin M1», que la ruta nunca restaura. */
 export const MOTIVO_DESVINCULACION = "desvinculacion";
+/** C4c-0b — linking a PESTEL project without an analysis: that version has no map either. */
+export const MOTIVO_VINCULO_SIN_ANALISIS_FILA = "vinculo_sin_analisis";
 
 /** «la Versión 3 del análisis, del …»; sin número, «la versión del análisis del …»; sin nada, «una versión anterior…». */
 function nombreVersionF2(versionN: number | null, fechaTexto: string | null): string {
@@ -106,7 +108,7 @@ export interface DestinoVolverF2 {
  */
 export function destinosVolverF2DeFila(fila: FilaHistorial, puedeVolver: boolean): DestinoVolverF2[] {
   if (puedeVolver !== true) return [];
-  if (fila.motivo === MOTIVO_DESVINCULACION) return [];
+  if (fila.motivo === MOTIVO_DESVINCULACION || fila.motivo === MOTIVO_VINCULO_SIN_ANALISIS_FILA) return [];
   const out: DestinoVolverF2[] = [];
   for (const a of fila.artefactos) {
     if (a.nombre !== NOMBRE_ARTEFACTO_F2_M1) continue;

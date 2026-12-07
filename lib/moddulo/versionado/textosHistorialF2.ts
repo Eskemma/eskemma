@@ -96,7 +96,7 @@ export function versionDeFilaF2(fila: Pick<FilaHistorial, "artefactos">): number
 export function rotuloVersionF2(fila: Pick<FilaHistorial, "artefactos" | "motivo" | "volvioAVersion">): string | null {
   const n = versionDeFilaF2(fila);
   if (n === null) return null; // sin número propio no se dice nada, tampoco a cuál volvió
-  if (fila.motivo === "desvinculacion") return `Versión ${n} (sin análisis)`;
+  if (fila.motivo === "desvinculacion" || fila.motivo === "vinculo_sin_analisis") return `Versión ${n} (sin análisis)`;
   const volvio = fila.volvioAVersion;
   return typeof volvio === "number" && Number.isInteger(volvio) && volvio >= 1
     ? `Versión ${n}, volvió a la Versión ${volvio}`
