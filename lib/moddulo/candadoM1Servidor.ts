@@ -40,7 +40,7 @@ export function decidirCandadoM1Servidor(
   }
 ): DecisionCandadoM1Servidor {
   const a = analizarM1(exp);
-  const huellaActual = huellaTexto(firmaImpactoM1(a.impacto, accion));
+  const huellaActual = huellaTexto(firmaImpactoM1(c.sinAnalisis === true ? { ...a.impacto, sinAnalisis: true } : a.impacto, accion));
   const decision = decidirCandadoM1({
     requiere: c.siempre === true || requiereConfirmacionM1(a.impacto, accion),
     huellaActual,

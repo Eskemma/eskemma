@@ -3611,7 +3611,6 @@ function LinkExistingPestelModal({ projectId, projectType, projectTerritory, imp
   impacto: EstadoParaImpactoM1;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const dialogRef = useFocusTrap(true) as React.RefObject<HTMLDivElement>;
   useEscapeKey(true, onClose);
   // H15 step: lists what the link replaces (same lines as the server). The server asks for the
@@ -3671,10 +3670,10 @@ function LinkExistingPestelModal({ projectId, projectType, projectTerritory, imp
       if (res.ok) {
         const data = (await res.json()) as { sourceAnalysisId?: string };
         onClose();
-        router.push(
+        // H-V124: a full load. `router.push` to this same page kept the old state on screen (the replaced analysis and its buttons).
+        window.location.assign(
           `/moddulo/proyecto/${projectId}/exploracion${data.sourceAnalysisId ? `?pest_analysis_id=${data.sourceAnalysisId}` : ""}`
         );
-        router.refresh();
         return;
       }
       const err = (await res.json()) as { error?: string; message?: string; lineas?: string[]; huella?: string; sinAnalisis?: boolean; razones?: unknown };

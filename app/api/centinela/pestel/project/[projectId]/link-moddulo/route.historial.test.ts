@@ -17,6 +17,7 @@ import { huellaContenido } from "@/lib/versionado/huella";
 import { vivoF2M1 } from "@/lib/moddulo/versionado/artefactosF2";
 import type { createMockAdminDb } from "@/lib/moddulo/__tests__/fixtures/adminMocks";
 import { POST } from "./route";
+import { POST as IMPORTAR } from "@/app/api/moddulo/f2/import-pestel/route";
 
 const db = adminDb as unknown as ReturnType<typeof createMockAdminDb>;
 type Doc = Record<string, any>;
@@ -184,5 +185,50 @@ describe("historial", () => {
     expect(r.status).toBe(409);
     expect(r.cuerpo.error).toBe("historial_no_confirmado");
     expect(db.updates()).toEqual([]);
+  });
+});
+
+describe("H-V122 (c): la confirmación queda atada a la rama", () => {
+  const ANALISIS = { status: "APPROVED", projectId: "pest1", analyzedAt: "2026-11-01T00:00:00Z", dimensions: [DIM] };
+  /** El análisis aparece o desaparece entre la pregunta y la confirmación (la pantalla no permite provocarlo). */
+  const cambiarAnalisis = (hay: boolean) => {
+    const snap = structuredClone(db.snapshot()) as Doc;
+    if (hay) snap["pestel_analyses/a1"] = ANALISIS;
+    else delete snap["pestel_analyses/a1"];
+    db.reset(snap as never);
+    db.atomico(true);
+  };
+
+  it.each([[true, false], [false, true]])("preguntada con análisis=%s y confirmada con análisis=%s: vencida, sin escribir", async (antes, despues) => {
+    sembrar(express(), antes);
+    const pregunta = await llamar();
+    cambiarAnalisis(despues);
+    const r = await llamar({ confirmar: true, huella: pregunta.cuerpo.huella });
+    expect(r.status).toBe(409);
+    expect(r.cuerpo.error).toBe("reemplazo_huella_vencida");
+    expect(r.cuerpo.sinAnalisis === true).toBe(!despues);
+    expect(r.cuerpo.huella).not.toBe(pregunta.cuerpo.huella);
+    expect(db.updates()).toHaveLength(0);
+    expect(versiones()).toHaveLength(0);
+    // Con la huella nueva (la de la rama que se va a ejecutar) sí procede.
+    expect((await llamar({ confirmar: true, huella: r.cuerpo.huella })).status).toBeLessThan(300);
+  });
+});
+
+describe("H-V124: lo que pide la página al cargar de nuevo con el análisis en la dirección", () => {
+  it("import-pestel responde idempotente: no pregunta ni escribe una segunda versión", async () => {
+    sembrar(express({ draftDVS: { x: 1 } }), true);
+    const antes = structuredClone(db.snapshot()["moddulo_projects/m1"] as Doc);
+    await vincular();
+    const doc = { ...antes, collaborators: [{ uid: "u1", role: "owner" }], phases: { exploracion: expFinal(antes.phases.exploracion) } };
+    const snap = structuredClone(db.snapshot()) as Doc;
+    snap["moddulo_projects/m1"] = doc;
+    db.reset(snap as never);
+    db.atomico(true);
+    vi.mocked(getProject).mockResolvedValue(structuredClone(doc) as never);
+    const r = await IMPORTAR(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "m1", pestAnalysisId: "a1" }) }) as never);
+    expect(r.status).toBe(200);
+    expect((await r.json()).idempotente).toBe(true);
+    expect(db.updates()).toHaveLength(0);
   });
 });

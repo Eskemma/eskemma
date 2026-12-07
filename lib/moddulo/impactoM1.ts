@@ -38,7 +38,8 @@ export interface EstadoParaImpactoM1 {
   copiaDelEstado?: boolean;
   /**
    * C4c-0b — «vincular» a PESTEL project where no analysis was found: only `linkedSource` is replaced. The motors draft,
-   * their approvals and the `m1` record stay, so the lines say nothing about them. Not part of the fingerprint.
+   * their approvals and the `m1` record stay, so the lines say nothing about them. It IS part of the fingerprint (only when
+   * true, so the others do not change): a confirmation given for one branch expires if the other one would run (H-V122 c).
    */
   sinAnalisis?: boolean;
 }
@@ -121,6 +122,7 @@ export function firmaImpactoM1(e: EstadoParaImpactoM1, accion: AccionM1): string
     motoresAprobados: [...e.motoresAprobados].sort(),
     hayBorrador: e.hayBorrador,
     hayDvs: e.hayDvs,
+    ...(e.sinAnalisis === true ? { sinAnalisis: true } : {}),
   });
 }
 

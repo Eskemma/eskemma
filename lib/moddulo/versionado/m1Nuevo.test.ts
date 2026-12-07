@@ -18,6 +18,7 @@ import {
   esMismaImportacion,
   motivoDeImportacion,
   prepararM1Nuevo,
+  prepararVinculoSinAnalisis,
 } from "./m1Nuevo";
 
 type Doc = Record<string, any>;
@@ -210,5 +211,30 @@ describe("reglas de importación", () => {
     ["pendiente sin mapa", t22({ payload: undefined }), MOTIVO_IMPORTACION_PESTEL],
   ])("motivo: %s", (_n, vigente, motivo) => {
     expect(motivoDeImportacion(vigente, "pest1")).toBe(motivo);
+  });
+});
+
+describe("la fila solo dice «estaba aprobado» si había análisis", () => {
+  const detalle = () => Object.entries(db.snapshot()).filter(([k]) => k.startsWith(`${P}/eventos/`)).map(([, v]) => (v as Doc).detalle)[0];
+  const sinVinculo = { m1: EXPRESS_LLENO.m1 };
+  const sinMapa = { linkedSource: { kind: "T22", sourceId: "pest1" }, m1: EXPRESS_LLENO.m1 };
+
+  it.each([["vínculo sin análisis", sinMapa], ["pendiente cancelado", sinVinculo]])("importar tras %s: sin aprobación", async (_n, inicial) => {
+    sembrar(inicial);
+    await registrar(t22());
+    expect(detalle()).toMatchObject({ teniaAprobacion: false, categoriasEditadas: 0, totalCategorias: 0 });
+  });
+  it("vincular sin análisis cuando ya no había análisis: sin aprobación", async () => {
+    sembrar(sinVinculo);
+    const raiz = (db as unknown as Firestore).collection("moddulo_projects").doc("p1") as DocumentReference;
+    await (db as unknown as Firestore).runTransaction(async (tx: Transaction) =>
+      aplicarVersion(tx, await prepararVinculoSinAnalisis(tx, { raiz, datosRaiz: { phases: { exploracion: exp } }, linkedSource: { kind: "T22", componente: "centinela", sourceId: "pest2" }, uid: "u1", instante: EN }))
+    );
+    expect(detalle()).toMatchObject({ teniaAprobacion: false });
+  });
+  it("con análisis aprobado se sigue diciendo", async () => {
+    sembrar(EXPRESS_LLENO);
+    await registrar(t22());
+    expect(detalle()).toMatchObject({ teniaAprobacion: true, categoriasEditadas: 1, totalCategorias: 6 });
   });
 });

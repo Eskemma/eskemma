@@ -74,6 +74,14 @@ export interface EntradaM1Nuevo {
 }
 
 /**
+ * The approval counts in the row only if there was an analysis on screen: linking without an analysis (and cancelling
+ * that pending link) keeps `m1.aprobacion` stored with no map, and the next row would say it was approved.
+ */
+function aprobacionDelAnalisisVigente(exp: (ExploracionCruda & ExploracionParaM1) | undefined) {
+  return analizarM1(exp).impacto.hayPayload ? (exp?.m1?.aprobacion ?? null) : null;
+}
+
+/**
  * La versión PREVIA solo se pide cuando hay algo que conservar (la misma condición que la desvinculación) o ya hay
  * historial (para detectar cambios sin registro). Así un proyecto sin análisis no crea una «Versión 1» vacía.
  */
@@ -101,7 +109,7 @@ export async function prepararM1Nuevo(tx: Transaction, i: EntradaM1Nuevo): Promi
     fuente: "usuario",
     motivo: i.motivo,
     detalle: detalleDesvinculacion({
-      aprobacion: exp?.m1?.aprobacion ?? null,
+      aprobacion: aprobacionDelAnalisisVigente(exp),
       motoresAprobados: analizarM1(exp).impacto.motoresAprobados,
       hayBorrador: !!exp?.draftDVS,
       hayReporteF2: !!exp?.dvs,
@@ -140,7 +148,7 @@ export async function prepararVinculoSinAnalisis(tx: Transaction, i: Omit<Entrad
     fuente: "usuario",
     motivo: MOTIVO_VINCULO_SIN_ANALISIS,
     detalle: detalleDesvinculacion({
-      aprobacion: exp?.m1?.aprobacion ?? null,
+      aprobacion: aprobacionDelAnalisisVigente(exp),
       motoresAprobados: [],
       hayBorrador: false,
       hayReporteF2: !!exp?.dvs,

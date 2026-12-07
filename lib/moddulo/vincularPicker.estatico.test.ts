@@ -14,4 +14,8 @@ describe("selector de F2", () => {
   it("las razones de origen se muestran en la lista (cierra el paso de confirmación)", () => {
     expect(picker).toMatch(/if \(razonesOrigen\) \{\s*setM1Target\(null\);\s*setM1Server\(null\);\s*setLinkError\(mensajeOrigenSinConfirmacionEnSelector\(razonesOrigen\)\);/);
   });
+  it("H-V124: tras vincular se carga la página completa (con el análisis en la dirección si lo hubo)", () => {
+    expect(picker).toMatch(/if \(res\.ok\) \{[\s\S]{0,200}?onClose\(\);\s*(\/\/[^\n]*\n\s*)?window\.location\.assign\(\s*`\/moddulo\/proyecto\/\$\{projectId\}\/exploracion\$\{data\.sourceAnalysisId \? `\?pest_analysis_id=/);
+    expect(picker).not.toMatch(/router\.(push|refresh|replace)\(/);
+  });
 });
