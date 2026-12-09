@@ -43,6 +43,14 @@ export interface OpcionesModalM1 {
   sinAnalisis?: boolean;
 }
 
+/** C4c-0b-3 — «Nuevo análisis»: the modal that authorizes the call to the model (PROVISIONAL texts). */
+export const TITULO_NUEVO_ANALISIS_IA = {
+  limpio: "Generar análisis con inteligencia artificial",
+  reemplaza: "¿Generar un análisis nuevo con inteligencia artificial?",
+} as const;
+export const LINEA_USO_MODELO = "La generación usa un modelo de inteligencia artificial y puede tardar algunos minutos. Una vez autorizada, espera a que termine.";
+export const CONFIRMAR_NUEVO_ANALISIS_IA = "Autorizar y generar";
+
 export const MENSAJE_VINCULAR_CENTINELA_CON_EDICIONES =
   "Este proyecto tiene un análisis con ediciones o aprobación. Ábrelo en Moddulo y usa «Vincular con análisis independiente» para confirmar el reemplazo.";
 
@@ -73,16 +81,19 @@ function textoBaseModalM1(accion: AccionM1, e: EstadoParaImpactoM1, o: OpcionesM
 
   switch (accion) {
     case "nuevo_analisis":
+      // C4c-0b-3: this modal IS the authorization to call the model (product rule), also on a clean project. Texts
+      // PROVISIONAL (approved as such by Raúl; reviewed on screenshots during the verification).
       return {
         ...base,
-        titulo: hayAlgoQueConservar || lineas.length > 0 ? "¿Generar un análisis nuevo?" : "Generar análisis",
+        titulo: hayAlgoQueConservar || lineas.length > 0 ? TITULO_NUEVO_ANALISIS_IA.reemplaza : TITULO_NUEVO_ANALISIS_IA.limpio,
         intro: [
           hayAlgoQueConservar
-            ? "Se generará un análisis PESTEL desde cero y reemplazará al actual."
-            : "Se generará un análisis PESTEL nuevo para este proyecto.",
+            ? "Se generará un análisis PESTEL con inteligencia artificial a partir de las fuentes consultadas y de tu XPCTO, y reemplazará al actual."
+            : "Se generará un análisis PESTEL con inteligencia artificial a partir de las fuentes consultadas y de tu XPCTO.",
+          LINEA_USO_MODELO,
         ],
         cierre: hayAlgoQueConservar ? "Si la generación falla, tu análisis actual se conserva." : null,
-        confirmar: "Generar análisis nuevo",
+        confirmar: CONFIRMAR_NUEVO_ANALISIS_IA,
       };
     case "vincular":
       if (o.sinAnalisis) {

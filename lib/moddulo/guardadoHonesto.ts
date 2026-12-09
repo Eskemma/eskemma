@@ -13,6 +13,7 @@ import { MENSAJE_PENDIENTE_CAMBIO, MENSAJE_PENDIENTE_NO_ENCONTRADO } from "./tex
 export const MENSAJE_FASE_CERRADA_REEMPLAZO = "La Fase 2 está cerrada: no se puede reemplazar el análisis. No se guardó nada.";
 
 import { estadoHttpValido, TEXTO_SESION } from "./textosAcceso";
+import { CODIGO_REQUIERE_AUTORIZACION_IA, MENSAJE_REQUIERE_AUTORIZACION_IA } from "./autorizacionIA";
 
 import type { CausaFallo, OrigenAnalisis } from "./registroModelo";
 
@@ -884,6 +885,7 @@ function mensajeDeFalloM1(accion: "reabrir_m1" | "generar_m1", resp: RespuestaGu
     if (accion === "reabrir_m1" && resp.codigo === "m1_no_aprobado") {
       return "El análisis ya no está aprobado (puede que ya se haya reabierto); no se reabrió nada. Recarga la página para ver el estado.";
     }
+    if (accion === "generar_m1" && resp.codigo === CODIGO_REQUIERE_AUTORIZACION_IA) return MENSAJE_REQUIERE_AUTORIZACION_IA;
     if (accion === "generar_m1" && resp.codigo === "pestel_linked") {
       return "Este proyecto tiene un análisis de Centinela vinculado; desvincúlalo antes de generar uno nuevo con Moddulo. No se generó nada.";
     }
@@ -1055,7 +1057,7 @@ export const CODIGO_HISTORIAL_NO_CONFIRMADO = "historial_no_confirmado";
  * Null for any other action or code.
  */
 function textoHistorialNoConfirmadoM1(accion: AccionGuardado, resp: RespuestaGuardado): string | null {
-  if ((accion !== "aprobar_m1" && accion !== "reabrir_m1" && accion !== "desvincular_pestel" && accion !== "cerrar_fase" && accion !== "volver_a_version" && accion !== "volver_a_version_f2") || resp.tipo !== "respuesta") return null;
+  if ((accion !== "aprobar_m1" && accion !== "reabrir_m1" && accion !== "desvincular_pestel" && accion !== "cerrar_fase" && accion !== "volver_a_version" && accion !== "volver_a_version_f2" && accion !== "generar_m1") || resp.tipo !== "respuesta") return null;
   if (resp.codigo !== CODIGO_HISTORIAL_NO_CONFIRMADO) return null;
   const sigue =
     accion === "aprobar_m1"
@@ -1068,6 +1070,8 @@ function textoHistorialNoConfirmadoM1(accion: AccionGuardado, resp: RespuestaGua
             ? "El resultado sigue como estaba"
             : accion === "volver_a_version_f2"
               ? "El análisis sigue como estaba"
+              : accion === "generar_m1"
+                ? "No se guardó el análisis generado y lo que tenías sigue como estaba"
             : "El proyecto sigue vinculado";
   if (resp.status === 500) {
     return `No se pudo CONFIRMAR el registro del historial. ${sigue}. Si vuelve a pasar, no insistas: hay que revisarlo.`;

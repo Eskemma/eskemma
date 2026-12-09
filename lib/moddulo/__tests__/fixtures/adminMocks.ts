@@ -92,6 +92,11 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
   let lecturasN = 0;
   let escriturasN = 0;
   let borradosN = 0;
+  // C4c-0b-3 — opt-in (aditivo): bitácora del ORDEN de las operaciones de la última transacción atómica y, con
+  // `ordenEstricto()`, rechazo de una lectura después de una escritura (Firestore real la rechaza; el mock no lo hacía).
+  let ordenEstrictoTx = false;
+  let ordenTxLog: string[] = [];
+  const rutaDe = (ref: unknown) => (ref as { path?: unknown })?.path;
   const chequeaUndefined = (data: unknown, modo: "set" | "update") => {
     if (rechazaUndefined) validarSinUndefined(data, modo);
   };
@@ -309,21 +314,35 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
         });
       }
       const buffer: Escritura[] = [];
+      ordenTxLog = [];
+      const anota = (op: string, ref: unknown) => ordenTxLog.push(`${op} ${typeof rutaDe(ref) === "string" ? rutaDe(ref) : "consulta"}`);
       const resultado = await fn({
-        get: (ref) => ref.get(),
+        get: (ref) => {
+          anota("get", ref);
+          if (ordenEstrictoTx && buffer.length > 0) {
+            return Promise.reject(new Error("mock: lectura después de una escritura en la transacción (Firestore real la rechaza)"));
+          }
+          return ref.get();
+        },
         set: async (ref, data) => {
+          anota("set", ref);
           chequeaUndefined(data, "set");
           buffer.push({ tipo: "set", ref, data });
         },
         create: async (ref, data) => {
+          anota("create", ref);
           chequeaUndefined(data, "set");
           buffer.push({ tipo: "create", ref, data });
         },
         update: async (ref, data) => {
+          anota("update", ref);
           chequeaUndefined(data, "update");
           buffer.push({ tipo: "update", ref, data });
         },
-        delete: async (ref) => void buffer.push({ tipo: "delete", ref }),
+        delete: async (ref) => {
+          anota("delete", ref);
+          buffer.push({ tipo: "delete", ref });
+        },
       });
       aplicarLote(buffer);
       return resultado;
@@ -400,6 +419,8 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
       lecturasN = 0;
       escriturasN = 0;
       borradosN = 0;
+      ordenEstrictoTx = false;
+      ordenTxLog = [];
     },
     /** C1b-3a: siembra/reemplaza UN documento sin tocar bitácoras ni contadores (reset() los borra). */
     seed(path: string, doc: unknown) {
@@ -412,6 +433,17 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
     /** Opt-in (7b-7): set/update/add rechazan `undefined` con el mensaje del SDK real, como Firestore Admin. */
     rechazarUndefined(activo = true) {
       rechazaUndefined = activo;
+    },
+    /**
+     * C4c-0b-3 — opt-in (requiere `atomico()`): una lectura después de una escritura dentro de la transacción la rechaza,
+     * como Firestore real. Sin activarlo, nada cambia.
+     */
+    ordenEstricto(activo = true) {
+      ordenEstrictoTx = activo;
+    },
+    /** C4c-0b-3 — orden de las operaciones de la ÚLTIMA transacción atómica («get ruta», «create ruta», «update ruta»…). */
+    ordenTransaccion(): string[] {
+      return [...ordenTxLog];
     },
     /** Opt-in: las transacciones aplican sus escrituras en búfer, todo o nada (7b-1). */
     atomico(activo = true) {

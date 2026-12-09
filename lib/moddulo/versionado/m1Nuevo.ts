@@ -1,6 +1,6 @@
 // lib/moddulo/versionado/m1Nuevo.ts
-// C4c-0b — SERVER-ONLY. Registro en el historial del acto de poner un análisis NUEVO en la Fase 2. Lo usa `import-pestel`
-// (0b-1b) y `link-moddulo` (0b-2); `generate-m1-express` lo adopta en 0b-3. Mismo patrón que `unlink-pestel`: el llamador pasa el documento RELEÍDO dentro de su
+// C4c-0b — SERVER-ONLY. Registro en el historial del acto de poner un análisis NUEVO en la Fase 2. Lo usan `import-pestel`
+// (0b-1b), `link-moddulo` (0b-2) y `generate-m1-express` (0b-3, con `autorizacionIA`). Mismo patrón que `unlink-pestel`: el llamador pasa el documento RELEÍDO dentro de su
 // transacción y llama ANTES de su primera escritura.
 //
 // En el contenido de las versiones no entra ningún campo nuevo: `origen` y `generadoEn` salen de `estadoF2M1`.
@@ -71,6 +71,12 @@ export interface EntradaM1Nuevo {
   /** El mismo instante que recibe `camposNuevoM1`. */
   instante: Date;
   motivo: string;
+  /**
+   * C4c-0b-3 — only `generate-m1-express`: the act called the model. With it the change is `regeneracion_ia`, from the
+   * `ia` source and with `autorizadoPor` (the session's uid) / `autorizadoEn` (when the server received the authorized
+   * request). Without it the version is exactly the one `import-pestel` and `link-moddulo` wrote before 0b-3.
+   */
+  autorizacionIA?: { por: string; en: string };
 }
 
 /**
@@ -104,9 +110,10 @@ export async function prepararM1Nuevo(tx: Transaction, i: EntradaM1Nuevo): Promi
     punteroCampo: PUNTERO_F2,
     ambito: AMBITO_F2,
     fase: FASE_F2,
-    tipoCambio: "ajuste_manual",
+    tipoCambio: i.autorizacionIA ? "regeneracion_ia" : "ajuste_manual",
     por: i.uid,
-    fuente: "usuario",
+    ...(i.autorizacionIA ? { autorizadoPor: i.autorizacionIA.por, autorizadoEn: i.autorizacionIA.en } : {}),
+    fuente: i.autorizacionIA ? "ia" : "usuario",
     motivo: i.motivo,
     detalle: detalleDesvinculacion({
       aprobacion: aprobacionDelAnalisisVigente(exp),

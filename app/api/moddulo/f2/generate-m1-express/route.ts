@@ -1,7 +1,9 @@
 // app/api/moddulo/f2/generate-m1-express/route.ts
-// POST { projectId }
+// POST { projectId, autorizarIA, confirmar?, huella? } (or { projectId, verificar: true }: only «what would be lost?»)
 // Generates a complete tripartite MapaPESTEL from real data sources (Google News,
 // DOF, INEGI, Banxico, Sefix/INE, BISE population) plus the project's XPCTO.
+// C4c-0b-3: every generation needs the person's explicit authorization (`autorizarIA: true`) and registers the act in
+// the history (`regeneracion_ia`, motive `analisis_express`) in the same transaction that writes the M1.
 
 import { type NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
@@ -15,6 +17,11 @@ import type { XPCTO, MapaPESTEL, LinkedSourceRef } from "@/types/moddulo.types";
 import { camposNuevoM1 } from "@/lib/moddulo/m1Escritura";
 import { causaDeFalloModelo, causaMasGrave, descripcionError, descripcionEstructural, type CausaFallo } from "@/lib/moddulo/registroModelo";
 import { decidirCandadoM1Servidor, respuestaCandadoM1 } from "@/lib/moddulo/candadoM1Servidor";
+import { MOTIVO_ANALISIS_EXPRESS, prepararM1Nuevo } from "@/lib/moddulo/versionado/m1Nuevo";
+import { aplicarVersion } from "@/lib/versionado/registrar";
+import { respuestaDeErrorHistorial } from "@/lib/moddulo/versionado/respuestaHistorial";
+import { FASE_F2 } from "@/lib/moddulo/versionado/artefactosF2";
+import { CODIGO_REQUIERE_AUTORIZACION_IA, MENSAJE_REQUIERE_AUTORIZACION_IA, autorizaIA } from "@/lib/moddulo/autorizacionIA";
 import {
   fetchGoogleNewsRSS,
   getNewsTopicsForProject,
@@ -186,12 +193,14 @@ async function intentarMitad(
 
 export async function POST(request: NextRequest) {
   const inicioRuta = Date.now();
+  // C4c-0b-3: `autorizadoEn` = when the server RECEIVED the request (never a time sent by the client).
+  const recibidaEn = new Date(inicioRuta).toISOString();
   const session = await getSessionFromRequest(request);
   if (!session) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  let body: { projectId?: string; confirmar?: unknown; huella?: unknown; verificar?: unknown };
+  let body: { projectId?: string; confirmar?: unknown; huella?: unknown; verificar?: unknown; autorizarIA?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -235,10 +244,17 @@ export async function POST(request: NextRequest) {
   const decisionPrevia = decidirCandadoM1Servidor(docCrudo.data()?.phases?.exploracion, "nuevo_analisis", {
     confirmar: body.confirmar,
     huella: body.huella,
+    // C4c-0b-3: the previous analysis is saved in the history (only the LINES change: «Se guardará una copia…»).
+    registraHistorial: true,
   });
   if (decisionPrevia.accion !== "continuar") return respuestaCandadoM1(decisionPrevia);
-  // Only asking «what would be lost?»: the screen verifies before opening the modal (or going ahead).
+  // Only asking «what would be lost?»: the screen verifies before opening the modal. It never needs the authorization.
   if (body.verificar === true) return NextResponse.json({ verificado: true }, { status: 200 });
+  // C4c-0b-3: product rule, every call to the model is authorized by the person. Checked after the cheap answers above
+  // and BEFORE reading sources or calling the model (this 409 costs nothing). Only the boolean `true` authorizes.
+  if (!autorizaIA(body.autorizarIA)) {
+    return NextResponse.json({ error: CODIGO_REQUIERE_AUTORIZACION_IA, message: MENSAJE_REQUIERE_AUTORIZACION_IA }, { status: 409 });
+  }
   const huellaConfirmada = body.confirmar === true && typeof body.huella === "string" ? body.huella : null;
 
   const xpcto = (project.xpcto ?? {}) as Partial<XPCTO>;
@@ -518,6 +534,8 @@ export async function POST(request: NextRequest) {
   // the project may have been closed, approved or edited from another tab. F2 closed → 409 fase_cerrada;
   // the lock is checked again against the fingerprint the user confirmed (a state that now needs a
   // confirmation nobody gave → 409, the generated M1 is discarded and nothing is written).
+  // C4c-0b-3: the history is registered in the SAME transaction. Every read (the document and the ones of
+  // `prepararM1Nuevo`) goes before the first write (Firestore rejects a read after a write in a transaction).
   const ref = adminDb.collection("moddulo_projects").doc(projectId);
   type ResultadoEscritura =
     | { t: "ok" }
@@ -531,9 +549,22 @@ export async function POST(request: NextRequest) {
       if (!snap.exists || snap.data()?.deletedAt) return { t: "no_encontrado" };
       const exp = snap.data()?.phases?.exploracion;
       if (exploracionCerrada(exp)) return { t: "fase_cerrada" };
-      const d = decidirCandadoM1Servidor(exp, "nuevo_analisis", { confirmar: huellaConfirmada !== null, huella: huellaConfirmada });
+      const d = decidirCandadoM1Servidor(exp, "nuevo_analisis", { confirmar: huellaConfirmada !== null, huella: huellaConfirmada, registraHistorial: true });
       if (d.accion !== "continuar") return { t: "candado", d };
+      // History (C4c-0b-3). ONE instant for `m1.creadoEn` and the version; the authorization is the session's uid and
+      // the time the server received the authorized request.
+      const instante = new Date();
+      const versionado = aplicarVersion(tx, await prepararM1Nuevo(tx, {
+        raiz: ref,
+        datosRaiz: snap.data() as Record<string, unknown> | undefined,
+        linkedSource,
+        uid: session.uid,
+        instante,
+        motivo: MOTIVO_ANALISIS_EXPRESS,
+        autorizacionIA: { por: session.uid, en: recibidaEn },
+      }));
       tx.update(ref, {
+        ...versionado.updatesRaiz,
         "phases.exploracion.linkedSource": linkedSource,
         "phases.exploracion.fuentesConsultadas": fuentesConsultadas,
         "phases.exploracion.xpctoSnapshotAtGeneration": JSON.stringify(project.xpcto ?? {}),
@@ -542,12 +573,15 @@ export async function POST(request: NextRequest) {
           extraerTerritorioEscalar(project.territorio as Territorio)
         ),
         // New M1 in draft: no stale approval/edits, no motors draft from the previous one (m1Escritura.ts).
-        ...camposNuevoM1(FieldValue),
+        ...camposNuevoM1(FieldValue, instante),
         updatedAt: FieldValue.serverTimestamp(),
       });
       return { t: "ok" };
     });
   } catch (e) {
+    // The history could not be registered: the transaction aborted, NOTHING was written (historial_no_confirmado).
+    const respuestaHistorial = respuestaDeErrorHistorial(e, { projectId, fase: FASE_F2, ruta: "generate-m1-express" });
+    if (respuestaHistorial) return respuestaHistorial;
     const err = e as { name?: string; code?: unknown };
     console.error(`[generate-m1-express] fallo_guardado name=${err?.name ?? "desconocido"} code=${String(err?.code ?? "n/a")}`);
     return NextResponse.json(

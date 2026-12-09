@@ -20,8 +20,16 @@ describe("frase de la copia", () => {
     expect(conFrase(lineas(express, "vincular"))).toEqual([]);
   });
 
-  it("«Nuevo análisis» no la gana", () => {
-    expect(conFrase(lineas(express, "nuevo_analisis", true))).toEqual([]);
+  // C4c-0b-3: «Nuevo análisis» registra la previa (generate-m1-express), con la MISMA condición que «vincular».
+  it("«Nuevo análisis» con registro: aparece una vez; sin la marca, no", () => {
+    expect(conFrase(lineas(express, "nuevo_analisis", true))).toEqual([FRASE_COPIA_HISTORIAL]);
+    expect(conFrase(lineas(express, "nuevo_analisis"))).toEqual([]);
+  });
+  it("«Nuevo análisis» con borrador que cabe: pegada a la línea de motores; sin nada que conservar, no aparece", () => {
+    const l = lineas({ ...express, draftDVS: { m5: "x" } }, "nuevo_analisis", true);
+    expect(l.filter((x) => x.startsWith("Se descartará el borrador de motores.") && x.endsWith(FRASE_COPIA_HISTORIAL))).toHaveLength(1);
+    expect(conFrase(l)).toHaveLength(1);
+    expect(conFrase(lineas({}, "nuevo_analisis", true))).toEqual([]);
   });
 
   it("sin nada que conservar: no aparece", () => {

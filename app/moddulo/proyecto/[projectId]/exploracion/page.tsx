@@ -1023,12 +1023,13 @@ export default function ExploracionPage() {
       }
     : undefined;
 
-  // Stable ref to handleGenerarDVS — allows handleDataExtracted to call it without ordering issues
+  // Stable ref to solicitarNuevoAnalisis — allows handleDataExtracted to call it without ordering issues
   const handleGenerarDVSRef = useRef<() => void>(() => {});
 
   // Extracción de datos del chat → formulario
   const handleDataExtracted = useCallback((data: Record<string, unknown>) => {
-    // When Claude confirms express path, trigger the express analysis automatically
+    // When Claude confirms the express path, open the «Nuevo análisis» modal: C4c-0b-3, the chat never starts a
+    // generation by itself (the person authorizes the call to the model in the modal)
     if (data["__action"] === "start_express") {
       handleGenerarDVSRef.current();
       return;
@@ -1202,7 +1203,8 @@ export default function ExploracionPage() {
   })();
 
   // "Nuevo análisis": the modal (lines from the real state; the server's own lines replace them
-  // when it answers a 409) and the call. A clean project generates without asking.
+  // when it answers a 409) and the call. C4c-0b-3: the modal opens ALWAYS, also on a clean project: confirming it is
+  // the explicit authorization to call the model (product rule); nothing calls the model without it.
   const [nuevoModal, setNuevoModal] = useState<{ lineasServidor?: string[]; huella: string | null; aviso: string | null } | null>(null);
 
   // Is there something that survives a failed generation (an M1 or a finalized report)? Read when the
@@ -1255,31 +1257,42 @@ export default function ExploracionPage() {
   // The success notice of «Nuevo análisis» goes away once the new M1 is approved.
   useEffect(() => { if (m1.estado === "aprobado") setAvisoNuevoAnalisis(null); }, [m1.estado]);
 
+  // C4c-0b-3: one generation at a time (a second call while one is running would be a second payment to the model).
+  const generandoM1Ref = useRef(false);
   const handleGenerarDVS = useCallback(
-    async (confirm?: { huella: string | null }) => {
-      const hayAnalisisPrevio = hayAnalisisPrevioRef.current;
-      const habiaReporte = dvs !== null;
-      setAvisoNuevoAnalisis(null);
-      // The analyzing view is behind `mode === "editing"` and the report in the render chain: leave
-      // them so the user sees the progress (bug 26-09-13, "Relanzar análisis" showed nothing).
-      setMode((m) => (m === "editing" ? (dvs ? "completed" : "active") : m));
-      setShowReporte(false);
-      setIsExpressAnalyzing(true);
-      setExpressStartTime(new Date());
-      setExpressError(null);
+    async (autorizacion: { huella: string | null; autorizarIA: true }) => {
+      if (generandoM1Ref.current) return;
+      generandoM1Ref.current = true;
+      // The `try` starts right after taking the guard: whatever throws below, `finally` releases it (never stuck until a
+      // reload). A static test checks that nothing sits between these two lines.
       try {
+        const hayAnalisisPrevio = hayAnalisisPrevioRef.current;
+        const habiaReporte = dvs !== null;
+        setAvisoNuevoAnalisis(null);
+        // The analyzing view is behind `mode === "editing"` and the report in the render chain: leave
+        // them so the user sees the progress (bug 26-09-13, "Relanzar análisis" showed nothing).
+        setMode((m) => (m === "editing" ? (dvs ? "completed" : "active") : m));
+        setShowReporte(false);
+        setIsExpressAnalyzing(true);
+        setExpressStartTime(new Date());
+        setExpressError(null);
         const { resp, datos } = await leerRespuestaGuardado(
           () =>
             fetch("/api/moddulo/f2/generate-m1-express", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               credentials: "include",
-              // The server asks for confirmar/huella from commit 4 on; today it ignores them.
-              body: JSON.stringify({ projectId, ...(confirm ? { confirmar: true, ...(confirm.huella ? { huella: confirm.huella } : {}) } : {}) }),
+              // `autorizarIA` comes ONLY from the «Autorizar y generar» button of the modal (a static test checks it).
+              body: JSON.stringify({
+                projectId,
+                autorizarIA: autorizacion.autorizarIA,
+                confirmar: true,
+                ...(autorizacion.huella ? { huella: autorizacion.huella } : {}),
+              }),
             }),
           (d) => Boolean(d.mapaPESTEL)
         );
-        const d = decidirReemplazoAnalisis(resp, { confirmado: confirm ? true : undefined, hayAnalisisPrevio }, "generar_m1");
+        const d = decidirReemplazoAnalisis(resp, { confirmado: true, hayAnalisisPrevio }, "generar_m1");
         switch (d.tipo) {
           case "exito":
             setMapaPESTEL(datos.mapaPESTEL as MapaPESTEL);
@@ -1305,6 +1318,7 @@ export default function ExploracionPage() {
             break;
         }
       } finally {
+        generandoM1Ref.current = false;
         setIsExpressAnalyzing(false);
         setExpressStartTime(null);
       }
@@ -1362,9 +1376,10 @@ export default function ExploracionPage() {
   const solicitarNuevoAnalisis = useCallback(async () => {
     const d = await sondearCandado("nuevo_analisis");
     if (!d) return;
-    if (d.tipo === "continuar") void handleGenerarDVS();
+    // C4c-0b-3: nothing to lose still asks (the modal is the authorization to call the model).
+    if (d.tipo === "continuar") setNuevoModal({ huella: null, aviso: null });
     else if (d.tipo === "confirmar") setNuevoModal({ lineasServidor: d.lineas, huella: d.huella, aviso: d.aviso });
-  }, [handleGenerarDVS, sondearCandado]);
+  }, [sondearCandado]);
   const solicitarNuevoAnalisisRef = useRef<() => void>(() => {});
   useEffect(() => { solicitarNuevoAnalisisRef.current = solicitarNuevoAnalisis; }, [solicitarNuevoAnalisis]);
 
@@ -2716,12 +2731,14 @@ export default function ExploracionPage() {
         <ModalM1
           texto={textoModalM1("nuevo_analisis", impactoPantalla, { lineasServidor: nuevoModal.lineasServidor })}
           aviso={nuevoModal.aviso}
+          confirmarUnaVez
           onCancelar={() => setNuevoModal(null)}
           onConfirmar={() => {
             const huella = nuevoModal.huella;
             setNuevoModal(null);
             setRegenKind("full");
-            void handleGenerarDVS({ huella });
+            // C4c-0b-3: the ONLY place that authorizes a call to the model.
+            void handleGenerarDVS({ huella, autorizarIA: true });
           }}
         />
       )}

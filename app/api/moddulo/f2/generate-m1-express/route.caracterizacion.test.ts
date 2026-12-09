@@ -48,7 +48,7 @@ const db = adminDb as unknown as Db;
 
 
 const llamar = async () => {
-  const r = await POST(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "p1" }) }) as never);
+  const r = await POST(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "p1", autorizarIA: true }) }) as never);
   return { status: r.status, cuerpo: await r.json() };
 };
 
@@ -81,11 +81,14 @@ describe("generate-m1-express — caracterización", () => {
       "phases.exploracion.linkedSource",
       "phases.exploracion.m1",
       "phases.exploracion.motorAprobaciones",
+      // C4c-0b-3: history pointer, merged in the same update.
+      "phases.exploracion.revision",
       "phases.exploracion.territorioSnapshotAtGeneration",
       "phases.exploracion.xpctoSnapshotAtGeneration",
       "updatedAt",
     ]);
-    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: "TS" });
+    // C4c-0b-3: ONE instant (a Date, stored as Timestamp) shared with the history version.
+    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: expect.any(Date) });
     expect(d["phases.exploracion.draftDVS"]).toBe("__DELETE__");
     expect(d["phases.exploracion.motorAprobaciones"]).toEqual({});
     expect(d).not.toHaveProperty("phases.exploracion.dvs");

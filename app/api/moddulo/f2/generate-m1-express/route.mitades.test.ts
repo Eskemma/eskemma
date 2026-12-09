@@ -46,7 +46,7 @@ const db = adminDb as unknown as Db;
 
 
 const llamar = async () => {
-  const r = await POST(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "p1" }) }) as never);
+  const r = await POST(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "p1", autorizarIA: true }) }) as never);
   return { status: r.status, cuerpo: await r.json() };
 };
 

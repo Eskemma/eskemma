@@ -47,7 +47,7 @@ import { buildSefixContext } from "@/lib/sefix/sefixContext";
 type Db = { reset(): void; updates(): Array<{ path: string; data: Record<string, unknown> }> };
 const db = adminDb as unknown as Db;
 const llamar = async () => {
-  const r = await POST(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "p1" }) }) as never);
+  const r = await POST(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "p1", autorizarIA: true }) }) as never);
   return { status: r.status, cuerpo: await r.json() };
 };
 const proyecto = (exploracion: Record<string, unknown>) => ({

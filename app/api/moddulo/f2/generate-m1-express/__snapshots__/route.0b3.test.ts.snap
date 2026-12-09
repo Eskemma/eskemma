@@ -1,0 +1,82 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`A — qué se escribe en el historial en la PRIMERA generación (proyecto limpio) > versión 1 de f2M1 regeneracion_ia, 1 revisión y 1 evento (fuente ia, motivo analisis_express) 1`] = `
+{
+  "eventos": [
+    {
+      "fuente": "ia",
+      "motivo": "analisis_express",
+      "revisionN": 1,
+    },
+  ],
+  "revisiones": [
+    "exploracion_000001",
+  ],
+  "versiones": [
+    {
+      "artefacto": "f2M1",
+      "autorizadoPor": "u1",
+      "tipoCambio": "regeneracion_ia",
+    },
+  ],
+}
+`;
+
+exports[`costos de Firestore medidos con el doble (lecturas, escrituras, borrados de la llamada que genera) > 409 de autorización 1`] = `
+{
+  "borrados": 0,
+  "escrituras": 0,
+  "lecturas": 1,
+  "status": 409,
+}
+`;
+
+exports[`costos de Firestore medidos con el doble (lecturas, escrituras, borrados de la llamada que genera) > con historial previo (segunda generación) 1`] = `
+{
+  "borrados": 0,
+  "escrituras": 4,
+  "lecturas": 3,
+  "status": 200,
+}
+`;
+
+exports[`costos de Firestore medidos con el doble (lecturas, escrituras, borrados de la llamada que genera) > deriva (el documento tiene un M1 que el historial no registró) 1`] = `
+{
+  "borrados": 0,
+  "escrituras": 5,
+  "lecturas": 3,
+  "status": 200,
+  "versiones": [
+    "previo_sin_historial",
+    "regeneracion_ia",
+    "regeneracion_ia",
+  ],
+}
+`;
+
+exports[`costos de Firestore medidos con el doble (lecturas, escrituras, borrados de la llamada que genera) > express con borrador 1`] = `
+{
+  "borrados": 0,
+  "escrituras": 6,
+  "lecturas": 2,
+  "status": 200,
+}
+`;
+
+exports[`costos de Firestore medidos con el doble (lecturas, escrituras, borrados de la llamada que genera) > express sin borrador 1`] = `
+{
+  "borrados": 0,
+  "escrituras": 5,
+  "lecturas": 2,
+  "status": 200,
+}
+`;
+
+exports[`costos de Firestore medidos con el doble (lecturas, escrituras, borrados de la llamada que genera) > proyecto limpio 1`] = `
+{
+  "borrados": 0,
+  "escrituras": 4,
+  "lecturas": 2,
+  "status": 200,
+}
+`;

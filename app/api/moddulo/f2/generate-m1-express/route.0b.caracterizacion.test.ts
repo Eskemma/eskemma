@@ -113,14 +113,14 @@ beforeEach(() => {
 describe("generate-m1-express — caracterización 0b", () => {
   it("proyecto sin análisis", async () => {
     sembrar({});
-    const r = await llamar();
+    const r = await llamar({ autorizarIA: true });
     expect({ status: r.status, cuerpo: huellaContenido(r.cuerpo), llamadas: vi.mocked(anthropic.messages.create).mock.calls.length, ...observado({}, "moddulo_projects/p1") }).toMatchSnapshot();
   });
   it("sobre un express con borrador: 409 sin llamar al modelo y, confirmado, escribe", async () => {
     sembrar(EXPRESS);
-    const a = await llamar();
-    expect({ status: a.status, cuerpo: a.cuerpo, llamadas: vi.mocked(anthropic.messages.create).mock.calls.length }).toMatchSnapshot();
-    const b = await llamar({ confirmar: true, huella: a.cuerpo.huella });
+    const a = await llamar({ autorizarIA: true });
+    expect({ status: a.status, cuerpo: sinFrase(a.cuerpo), llamadas: vi.mocked(anthropic.messages.create).mock.calls.length }).toMatchSnapshot();
+    const b = await llamar({ autorizarIA: true, confirmar: true, huella: a.cuerpo.huella });
     expect({ status: b.status, ...observado(EXPRESS, "moddulo_projects/p1") }).toMatchSnapshot();
   });
 });

@@ -6,10 +6,11 @@
 // focusable element is "Cancelar" (safe default for a destructive action). Contrast: body
 // black-eske-10 6.38:1 light / #C7D6E0 on #18324A dark; error red-eske-60 / red-eske-10 (≥ 5.4:1).
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useFocusTrap } from "@/app/hooks/useFocusTrap";
 import { useEscapeKey } from "@/app/hooks/useEscapeKey";
 import type { TextoModalM1 } from "@/lib/moddulo/textosModalM1";
+import { crearConfirmacionUnica } from "@/lib/moddulo/autorizacionIA";
 
 interface Props {
   texto: TextoModalM1;
@@ -20,14 +21,31 @@ interface Props {
   ocupado?: boolean;
   /** Hide the «if it fails, X is kept» sentence (the last attempt's result is unknown, so it cannot be promised). */
   ocultarCierre?: boolean;
+  /**
+   * C4c-0b-3 — the confirm button authorizes a PAID call (the model): the first click locks it at once, synchronously
+   * (a second click in the same frame, before the disabled state renders, is ignored). Only «Nuevo análisis» uses it:
+   * the other modals stay open on error and must allow a retry.
+   */
+  confirmarUnaVez?: boolean;
   onConfirmar: () => void;
   onCancelar: () => void;
 }
 
-export default function ModalM1({ texto, aviso, error, ocupado = false, ocultarCierre = false, onConfirmar, onCancelar }: Props) {
+export default function ModalM1({ texto, aviso, error, ocupado = false, ocultarCierre = false, confirmarUnaVez = false, onConfirmar, onCancelar }: Props) {
   const containerRef = useFocusTrap(true) as React.RefObject<HTMLDivElement>;
+  const unica = useRef(crearConfirmacionUnica()).current;
+  const [enviado, setEnviado] = useState(false);
+  const bloqueado = ocupado || enviado;
+  const confirmar = () => {
+    if (bloqueado) return;
+    if (!confirmarUnaVez) return onConfirmar();
+    unica.intentar(() => {
+      setEnviado(true);
+      onConfirmar();
+    });
+  };
   const cancelarSiLibre = () => {
-    if (!ocupado) onCancelar();
+    if (!bloqueado) onCancelar();
   };
   useEscapeKey(true, cancelarSiLibre);
   const idTitulo = useRef(`modal-m1-titulo-${Math.random().toString(36).slice(2, 8)}`).current;
@@ -85,18 +103,18 @@ export default function ModalM1({ texto, aviso, error, ocupado = false, ocultarC
           <button
             type="button"
             onClick={onCancelar}
-            disabled={ocupado}
+            disabled={bloqueado}
             className="flex-1 py-2.5 bg-gray-eske-20 dark:bg-white/10 text-black-eske dark:text-[#EAF2F8] rounded-lg text-sm font-medium hover:bg-gray-eske-30 dark:hover:bg-white/15 transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2"
           >
             {texto.cancelar}
           </button>
           <button
             type="button"
-            onClick={onConfirmar}
-            disabled={ocupado}
+            onClick={confirmar}
+            disabled={bloqueado}
             className="flex-1 py-2.5 bg-orange-eske-60 text-white-eske rounded-lg text-sm font-medium hover:bg-orange-eske-70 transition-colors disabled:opacity-50 flex items-center justify-center gap-2 focus-visible:outline focus-visible:outline-2"
           >
-            {ocupado && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />}
+            {bloqueado && <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" aria-hidden />}
             {texto.confirmar}
           </button>
         </div>

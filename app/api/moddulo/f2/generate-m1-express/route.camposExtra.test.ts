@@ -31,8 +31,8 @@ beforeEach(() => {
 
 describe("generate-m1-express ignora los campos de confirmación que aún no exige", () => {
   it("con `confirmar` y `huella` llega a la misma comprobación (404) que sin ellos, y no llama a Claude", async () => {
-    const sin = await llamar({ projectId: "p1" });
-    const con = await llamar({ projectId: "p1", confirmar: true, huella: "abc" });
+    const sin = await llamar({ projectId: "p1", autorizarIA: true });
+    const con = await llamar({ projectId: "p1", autorizarIA: true, confirmar: true, huella: "abc" });
     expect(sin.status).toBe(404);
     expect(con).toEqual(sin);
     expect(anthropic.messages.create).not.toHaveBeenCalled();

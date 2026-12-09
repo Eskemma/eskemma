@@ -49,7 +49,7 @@ const db = adminDb as unknown as ReturnType<typeof createMockAdminDb>;
 const P = "moddulo_projects/p1";
 const create = () => vi.mocked(anthropic.messages.create);
 const llamar = async (cuerpo: Record<string, unknown> = {}) => {
-  const r = await POST(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "p1", ...cuerpo }) }) as never);
+  const r = await POST(new Request("http://local/x", { method: "POST", body: JSON.stringify({ projectId: "p1", autorizarIA: true, ...cuerpo }) }) as never);
   return { status: r.status, cuerpo: await r.json() };
 };
 /** getProject and the stored document describe the same exploration state. */
@@ -124,7 +124,8 @@ describe("generate-m1-express — candado de «Nuevo análisis»", () => {
     const r = await llamar({ confirmar: true, huella: cuerpo.huella });
     expect(r.status).toBe(200);
     const d = db.updates().find((u) => u.path === P)!.data;
-    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: "TS" });
+    // C4c-0b-3: ONE instant (a Date, stored as Timestamp) shared with the history version.
+    expect(d["phases.exploracion.m1"]).toEqual({ creadoEn: expect.any(Date) });
     expect(d["phases.exploracion.draftDVS"]).toBe("__DELETE__");
     expect(d["phases.exploracion.motorAprobaciones"]).toEqual({});
   });

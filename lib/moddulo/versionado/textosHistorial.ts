@@ -16,7 +16,8 @@ export const TEXTO_ALGUIEN_DEL_EQUIPO = "Alguien del equipo";
 /** `tipoCambio` → texto (cuando no hay un `motivo` más específico). */
 export const TEXTO_POR_TIPO: Record<TipoCambio, string> = {
   ajuste_manual: "Hizo un ajuste",
-  regeneracion_ia: "Se generó de nuevo con inteligencia artificial",
+  // C4c-0b-3: also the FIRST generation of the F2 analysis (no more exact type exists): it does not say «de nuevo».
+  regeneracion_ia: "Se generó con inteligencia artificial",
   reentrega: "Actualizó un resultado de investigación",
   entrega: "Recibió un resultado de investigación",
   reapertura: "Volvió a abrir algo para revisarlo",

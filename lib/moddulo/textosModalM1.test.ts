@@ -26,8 +26,12 @@ describe("estadoImpactoDesdePantalla", () => {
 describe("«Nuevo análisis»", () => {
   it("con todo el estado: ediciones (N de 6 con nombres), aprobación, motores y aprobaciones, Reporte F2 y cierre", () => {
     const t = textoModalM1("nuevo_analisis", completo);
-    expect(t.titulo).toBe("¿Generar un análisis nuevo?");
-    expect(t.intro).toEqual(["Se generará un análisis PESTEL desde cero y reemplazará al actual."]);
+    // C4c-0b-3: the modal is the authorization to call the model (PROVISIONAL texts approved by Raúl).
+    expect(t.titulo).toBe("¿Generar un análisis nuevo con inteligencia artificial?");
+    expect(t.intro).toEqual([
+      "Se generará un análisis PESTEL con inteligencia artificial a partir de las fuentes consultadas y de tu XPCTO, y reemplazará al actual.",
+      "La generación usa un modelo de inteligencia artificial y puede tardar algunos minutos. Una vez autorizada, espera a que termine.",
+    ]);
     expect(t.lineas).toEqual([
       "Se perderán tus ediciones en 2 de 6 categorías (Político, Social).",
       "Se perderá la aprobación del análisis.",
@@ -35,7 +39,17 @@ describe("«Nuevo análisis»", () => {
       "El Reporte F2 finalizado no cambia hasta que lo vuelvas a finalizar.",
     ]);
     expect(t.cierre).toBe("Si la generación falla, tu análisis actual se conserva.");
-    expect(t.confirmar).toBe("Generar análisis nuevo");
+    expect(t.confirmar).toBe("Autorizar y generar");
+  });
+  it("C4c-0b-3: proyecto limpio — el modal existe igual (autorización), con título propio, la línea del modelo y sin pérdidas", () => {
+    const t = textoModalM1("nuevo_analisis", sinM1);
+    expect(t.titulo).toBe("Generar análisis con inteligencia artificial");
+    expect(t.intro).toEqual([
+      "Se generará un análisis PESTEL con inteligencia artificial a partir de las fuentes consultadas y de tu XPCTO.",
+      "La generación usa un modelo de inteligencia artificial y puede tardar algunos minutos. Una vez autorizada, espera a que termine.",
+    ]);
+    expect(t.confirmar).toBe("Autorizar y generar");
+    expect(t.cancelar).toBe("Cancelar");
   });
   it("un M1 recién generado, sin ediciones, aprobación ni motores: sin líneas de pérdida (solo el cierre)", () => {
     const t = textoModalM1("nuevo_analisis", limpio);

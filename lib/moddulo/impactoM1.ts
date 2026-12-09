@@ -34,7 +34,10 @@ export interface EstadoParaImpactoM1 {
    * fingerprint): the copy is made by the route at write time under its own rule, so the sentence cannot invalidate a confirmation.
    */
   copiaSeGuardara?: boolean;
-  /** C4c-0b — «vincular» by a route that saves the current analysis in the history before replacing it. */
+  /**
+   * C4c-0b — «vincular» (0b-1b/0b-2) or «nuevo_analisis» (0b-3) by a route that saves the current analysis in the history
+   * before replacing it. Not part of `firmaImpactoM1`.
+   */
   copiaDelEstado?: boolean;
   /**
    * C4c-0b — «vincular» a PESTEL project where no analysis was found: only `linkedSource` is replaced. The motors draft,
@@ -102,7 +105,8 @@ export function lineasImpactoM1(e: EstadoParaImpactoM1, accion: AccionM1): strin
     }
     if (e.aprobada) lineas.push("Se perderá la aprobación del análisis.");
     const motores = lineaMotores(e, accion);
-    const conCopia = accion === "vincular" && e.copiaDelEstado === true;
+    // C4c-0b-3: «Nuevo análisis» also saves the current analysis in the history (same condition as «vincular»).
+    const conCopia = (accion === "vincular" || accion === "nuevo_analisis") && e.copiaDelEstado === true;
     if (motores) lineas.push(conCopia && e.hayBorrador ? `${motores} ${FRASE_COPIA_HISTORIAL}` : motores);
     if (conCopia && !e.hayBorrador) lineas.push(FRASE_COPIA_HISTORIAL);
   }
