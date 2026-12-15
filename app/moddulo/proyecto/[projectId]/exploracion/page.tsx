@@ -113,7 +113,8 @@ import { resolverEstadoCve } from "@/lib/geo/estados";
 import { abreviaturaEstado } from "@/lib/moddulo/abreviaturaEstado";
 import { checkTerritoryMatch, compararTerritorios, explicarTerritorioApproximate, type TerritoryMatch } from "@/lib/moddulo/linkCompatibility";
 import { isMexico } from "@/lib/centinela/pestel/utils/country";
-import type { WebContextResult } from "@/lib/search/SearchProvider";
+import ContextoWebElectoral, { ModalContextoWebElectoral, useContextoWebElectoral, type ContextoWebElectoralEstado } from "./components/ContextoWebElectoral";
+import { aplicaContextoWeb, etiquetaTerritorioWeb } from "@/lib/moddulo/contextoWebElectoral";
 
 // ==========================================
 // TIPOS SEFIX
@@ -260,8 +261,6 @@ export default function ExploracionPage() {
   const [propagationWarning, setPropagationWarning] = useState<PhaseId[]>([]);
   const [mobileTab, setMobileTab] = useState<"chat" | "form">("chat");
   const [sefixData, setSefixData] = useState<SefixData | null>(null);
-  const [webElectoralData, setWebElectoralData] = useState<WebContextResult | null>(null);
-  const [webElectoralLoading, setWebElectoralLoading] = useState(false);
 
   // DVS y MapaPESTEL (C2, C3, C4)
   const [dvs, setDvs] = useState<DVSF2 | null>(null);
@@ -892,23 +891,13 @@ export default function ExploracionPage() {
     fetchSefix();
   }, [isLoaded, xpcto, projectType, projectTerritory, esMexico]);
 
-  // Cargar contexto electoral web (proyectos no-México)
-  useEffect(() => {
-    if (esMexico) return;
-    if (!isLoaded || !["electoral", "gubernamental", "legislativo"].includes(projectType)) return;
-    if (!projectTerritory) return;
-    setWebElectoralLoading(true);
-    fetch("/api/moddulo/f2/web-context", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tipo: "electoral", territorio: projectTerritory }),
-    })
-      .then((r) => (r.ok ? (r.json() as Promise<WebContextResult>) : null))
-      .then((data) => setWebElectoralData(data))
-      .catch(() => setWebElectoralData(null))
-      .finally(() => setWebElectoralLoading(false));
-  }, [isLoaded, esMexico, projectType, projectTerritory]);
+  // Contexto electoral web (proyectos no-México), H-V112: al abrir F2 solo se LEE la caché (sin costo). La búsqueda
+  // pagada solo sale del botón «Autorizar y buscar» del modal (ContextoWebElectoral.tsx).
+  const contextoWeb = useContextoWebElectoral(
+    projectId,
+    isLoaded && aplicaContextoWeb({ type: projectType, territorio: projectTerritory }),
+    etiquetaTerritorioWeb(projectTerritory)
+  );
 
   // Auto-guardar (solo en modo activo, después de cargar)
   const autoSave = useCallback(async (formData: ExplorationForm) => {
@@ -2719,12 +2708,14 @@ export default function ExploracionPage() {
             verificandoSalida={verificandoSalida}
             onIrACentinela={(destino) => void salirHaciaCentinela(() => router.push(destino))}
             esMexico={esMexico}
-            webElectoralData={webElectoralData}
-            webElectoralLoading={webElectoralLoading}
+            contextoWeb={contextoWeb}
           />
         </div>
         </>)}
       </div>
+
+      {/* H-V112: authorization of the web electoral search (outside México) */}
+      <ModalContextoWebElectoral ctx={contextoWeb} />
 
       {/* Nuevo análisis: lines from the real state (or the server's, when it answered a 409) */}
       {nuevoModal && (
@@ -2902,7 +2893,7 @@ function ExplorationFormPanel({
   isAnalyzing = false, onNuevoAnalisis, verificando = false, pestProjectId,
   pestPendienteId = null, pendienteArchivado = false, pendienteHuerfano = false, pestCurrentStage = null, cancelandoPendiente = false, onCancelarPendiente,
   lastUnlinkedPestAnalysisId, onRelinkPestel, isRelinkingPestel, onLinkExisting, onAnalizarConPESTEL, verificandoSalida = false, onIrACentinela,
-  esMexico, webElectoralData, webElectoralLoading,
+  esMexico, contextoWeb,
   onEditarNarrativas, m1, motoresGenerados, generandoMotores, onReintentarGeneracion,
 }: {
   form: ExplorationForm;
@@ -2934,8 +2925,8 @@ function ExplorationFormPanel({
   verificandoSalida?: boolean;
   onIrACentinela?: (destino: string) => void;
   esMexico: boolean;
-  webElectoralData: WebContextResult | null;
-  webElectoralLoading: boolean;
+  /** H-V112: state of the web electoral context (outside México), shared by the two places that draw it. */
+  contextoWeb: ContextoWebElectoralEstado;
   /** M1 review (edit / approve / reopen), see useM1Revision. */
   m1: M1Revision;
   onEditarNarrativas?: () => void;
@@ -3173,13 +3164,13 @@ function ExplorationFormPanel({
                   </p>
                   {esMexico
                     ? sefixData && <SefixWidget data={sefixData} projectType={projectType} />
-                    : <WebElectoralWidget data={webElectoralData} loading={webElectoralLoading} />
+                    : <ContextoWebElectoral ctx={contextoWeb} />
                   }
                 </div>
               )}
             </div>
           ) : (
-            <PoliticoSection form={form} onChange={onChange} readOnly={readOnly} fieldClass={fieldClass} projectType={projectType} sefixData={sefixData} esMexico={esMexico} webElectoralData={webElectoralData} webElectoralLoading={webElectoralLoading} />
+            <PoliticoSection form={form} onChange={onChange} readOnly={readOnly} fieldClass={fieldClass} projectType={projectType} sefixData={sefixData} esMexico={esMexico} contextoWeb={contextoWeb} />
           )
         )}
         {activeSection === "economico" && (
@@ -3474,13 +3465,12 @@ function TripartiteSignalsPanel({ dim, edicion }: { dim: F2DimensionPESTEL; edic
 // SECCIÓN POLÍTICO
 // ==========================================
 
-function PoliticoSection({ form, onChange, readOnly, fieldClass, projectType, sefixData, esMexico, webElectoralData, webElectoralLoading }: {
+function PoliticoSection({ form, onChange, readOnly, fieldClass, projectType, sefixData, esMexico, contextoWeb }: {
   form: ExplorationForm; onChange: (f: ExplorationForm) => void;
   readOnly: boolean; fieldClass: string; projectType: ProjectType;
   sefixData: SefixData | null;
   esMexico: boolean;
-  webElectoralData: WebContextResult | null;
-  webElectoralLoading: boolean;
+  contextoWeb: ContextoWebElectoralEstado;
 }) {
   const hint = projectType === "legislativo"
     ? "Bloques parlamentarios, presidencias de comisión, alianzas y oposición"
@@ -3495,7 +3485,7 @@ function PoliticoSection({ form, onChange, readOnly, fieldClass, projectType, se
     <div className="space-y-3">
       {esMexico
         ? sefixData && <SefixWidget data={sefixData} projectType={projectType} />
-        : <WebElectoralWidget data={webElectoralData} loading={webElectoralLoading} />
+        : <ContextoWebElectoral ctx={contextoWeb} />
       }
       <SectionField label="Contexto político general" hint={hint}>
         <AutoResizeTextarea value={form.pestl.politico.contexto}
@@ -4085,91 +4075,6 @@ function buildPadronLabel(territory: import("@/types/pestel.types").Territorio |
   }
 
   return haystack.toUpperCase() || fallback.toUpperCase();
-}
-
-// ==========================================
-// WIDGET CONTEXTO ELECTORAL WEB (no-México)
-// ==========================================
-
-function WebElectoralWidget({
-  data,
-  loading,
-}: {
-  data: WebContextResult | null;
-  loading: boolean;
-}) {
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 py-2 text-xs text-gray-eske-40 dark:text-[#6D8294]">
-        <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-        </svg>
-        Buscando contexto electoral…
-      </div>
-    );
-  }
-
-  if (!data || !data.disponible || data.indicadores.length === 0) {
-    return (
-      <p className="text-xs italic text-gray-eske-40 dark:text-[#6D8294]">
-        No se encontró información electoral reciente para este territorio.
-      </p>
-    );
-  }
-
-  // Derive most recent date from indicators for badge
-  const fechas = data.indicadores
-    .map((i) => i.fecha)
-    .filter(Boolean)
-    .sort()
-    .reverse();
-  const fechaBadge = fechas[0] ?? null;
-
-  return (
-    <div className="space-y-2">
-      <div className="rounded-lg border border-blue-eske/20 bg-blue-eske/5 p-3">
-        <div className="flex items-center gap-1.5 mb-2">
-          <svg
-            className="h-3.5 w-3.5 text-blue-eske-60 dark:text-blue-eske-20 flex-shrink-0"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <path d="M2 12h20M12 2a15.3 15.3 0 010 20M12 2a15.3 15.3 0 000 20" />
-          </svg>
-          <span className="text-xs text-blue-eske-60 dark:text-blue-eske-20">
-            Búsqueda web{fechaBadge ? ` · ${fechaBadge}` : ""}
-          </span>
-        </div>
-        <ul className="space-y-1.5">
-          {data.indicadores.map((ind, i) => (
-            <li key={i} className="text-xs text-black-eske-40 dark:text-[#9AAEBE]">
-              <span className="font-medium">{ind.nombre}:</span>{" "}
-              {ind.valor}
-              {ind.fecha ? (
-                <span className="text-blue-eske-60 dark:text-blue-eske-20"> ({ind.fecha})</span>
-              ) : null}
-              {ind.url ? (
-                <a
-                  href={ind.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ml-1 text-blue-eske-60 dark:text-blue-eske-20 underline"
-                  aria-label={`Fuente: ${ind.fuente}`}
-                >
-                  ↗
-                </a>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
 }
 
 function SefixWidget({ data, projectType }: { data: SefixData; projectType?: ProjectType }) {

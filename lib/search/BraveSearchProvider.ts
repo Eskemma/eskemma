@@ -31,7 +31,15 @@ export class BraveSearchProvider implements SearchProvider {
     this.apiKey = apiKey;
   }
 
-  async search(query: string, opts: { count?: number } = {}): Promise<SearchResult[]> {
+  /**
+   * H-V112 — same request as `search`, but it says WHY there are no results: a network error, an HTTP error
+   * (401 bad key, 429 quota, 5xx) and unreadable JSON are failures, not "nothing found". `search` keeps its
+   * old contract (every failure is `[]`) on top of this one.
+   */
+  async buscarDetallado(
+    query: string,
+    opts: { count?: number } = {}
+  ): Promise<{ ok: true; resultados: SearchResult[] } | { ok: false; causa: "red" | "http" | "json"; status?: number }> {
     const count = opts.count ?? 5;
     const url = new URL(this.baseUrl);
     url.searchParams.set("q", query);
@@ -48,12 +56,12 @@ export class BraveSearchProvider implements SearchProvider {
       });
     } catch (err) {
       console.error(`[BraveSearch] Network error — query: "${query}"`, err);
-      return [];
+      return { ok: false, causa: "red" };
     }
 
     if (!res.ok) {
       console.error(`[BraveSearch] HTTP ${res.status} — query: "${query}"`);
-      return [];
+      return { ok: false, causa: "http", status: res.status };
     }
 
     let data: BraveSearchResponse;
@@ -61,14 +69,23 @@ export class BraveSearchProvider implements SearchProvider {
       data = (await res.json()) as BraveSearchResponse;
     } catch (err) {
       console.error(`[BraveSearch] JSON parse error — query: "${query}"`, err);
-      return [];
+      return { ok: false, causa: "json" };
     }
 
-    return (data.web?.results ?? []).map((r) => ({
-      title: r.title ?? "",
-      url: r.url ?? "",
-      snippet: r.description ? stripHtml(r.description) : "",
-      fecha: normalizeAge(r.age),
-    }));
+    return {
+      ok: true,
+      resultados: (data.web?.results ?? []).map((r) => ({
+        title: r.title ?? "",
+        url: r.url ?? "",
+        snippet: r.description ? stripHtml(r.description) : "",
+        fecha: normalizeAge(r.age),
+      })),
+    };
+  }
+
+  /** Old contract, unchanged: any failure is `[]` (used by `fetchWeb*` and `verificar-territorio-libre`). */
+  async search(query: string, opts: { count?: number } = {}): Promise<SearchResult[]> {
+    const r = await this.buscarDetallado(query, opts);
+    return r.ok ? r.resultados : [];
   }
 }

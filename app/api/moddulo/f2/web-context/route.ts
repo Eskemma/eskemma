@@ -1,25 +1,32 @@
 // POST /api/moddulo/f2/web-context
-// Session-authenticated endpoint for the F2 page to fetch web context
-// for non-Mexico projects. Distinct from /api/internal/web-context which
-// uses X-Internal-Secret for Cloud Function calls.
+// H-V112 — the web electoral context of F2 for projects OUTSIDE México, tied to the project.
+//
+// Body: { projectId, tipo: "electoral", modo: "cache" | "buscar", autorizarIA? }. A `territorio` in the body is
+// IGNORED: the territory is the project's (before H-V112 the route searched whatever territory the body sent, for
+// any logged-in person, without a project: H-V128).
+//   - modo "cache": only reads the cache of today (UTC). It never builds the Brave provider nor calls the model, so
+//     it costs nothing; the page asks it every time F2 opens.
+//   - modo "buscar": the paid search (Brave, then the model). Without `autorizarIA === true` it answers 409
+//     `requiere_autorizacion_ia` BEFORE Brave and the model (the same rule as «Nuevo análisis», 0b-3).
+// Order: 401 → 400 JSON → 400 parametro_invalido → 404 (missing, foreign or in the trash: same text) → 409 no_aplica
+// → cache | (409 requiere_autorizacion_ia → search).
+// No uid nor territory in the logs; the project id only.
+// Distinct from /api/internal/web-context (X-Internal-Secret, without a known caller: H-V130).
 
 import { type NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
-import {
-  fetchWebEconomicContext,
-  fetchWebLegalContext,
-  fetchWebElectoralContext,
-} from "@/lib/search/webContextFetcher";
+import { buscarContextoElectoralWeb, leerContextoWebEnCache } from "@/lib/search/webContextFetcher";
+import { autorizaIA, CODIGO_REQUIERE_AUTORIZACION_IA } from "@/lib/moddulo/autorizacionIA";
+import { MENSAJE_REQUIERE_AUTORIZACION_POR_ACCION } from "@/lib/moddulo/textosAutorizacionIA";
+import { aplicaContextoWeb } from "@/lib/moddulo/contextoWebElectoral";
+import { leerProyectoParaContextoWeb } from "@/lib/moddulo/contextoWebProyecto";
 import type { Territorio } from "@/types/pestel.types";
 
-type ContextType = "economic" | "legal" | "electoral";
+const LOG = "[web-context f2]";
 
-interface RequestBody {
-  tipo: ContextType;
-  territorio: Territorio;
+function idValido(x: unknown): x is string {
+  return typeof x === "string" && x.trim() !== "" && x.length <= 200 && !x.includes("/");
 }
-
-const VALID_TYPES: ContextType[] = ["economic", "legal", "electoral"];
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const session = await getSessionFromRequest(request);
@@ -27,39 +34,78 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  let body: RequestBody;
+  let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as RequestBody;
+    const crudo = await request.json();
+    body = crudo && typeof crudo === "object" ? (crudo as Record<string, unknown>) : {};
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
   }
 
-  const { tipo, territorio } = body;
-  if (!tipo || !territorio) {
+  // An old tab (before H-V112) sends { tipo, territorio } without projectId nor modo: 400 here, before any read.
+  const { projectId, tipo, modo } = body;
+  if (!idValido(projectId) || tipo !== "electoral" || (modo !== "cache" && modo !== "buscar")) {
+    return NextResponse.json({ error: "parametro_invalido" }, { status: 400 });
+  }
+
+  const proyecto = await leerProyectoParaContextoWeb(projectId, session.uid);
+  if (!proyecto) {
+    return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });
+  }
+  if (!aplicaContextoWeb(proyecto)) {
+    return NextResponse.json({ error: "no_aplica" }, { status: 409 });
+  }
+  const territorio = proyecto.territorio as Territorio;
+
+  if (modo === "cache") {
+    try {
+      const resultado = await leerContextoWebEnCache("electoral", territorio);
+      const estado = resultado ? "en_cache" : "sin_consultar";
+      console.log(`${LOG} modo=cache estado=${estado} projectId=${projectId}`);
+      return NextResponse.json(resultado ? { estado, resultado } : { estado }, { status: 200 });
+    } catch (err) {
+      console.log(`${LOG} modo=cache estado=no_se_pudo_leer projectId=${projectId}`);
+      console.error(`${LOG} lectura de caché fallida:`, err instanceof Error ? err.message : err);
+      return NextResponse.json({ estado: "no_se_pudo_leer" }, { status: 200 });
+    }
+  }
+
+  // modo === "buscar": the authorization is checked BEFORE Brave and the model (it costs one read: the project).
+  if (!autorizaIA(body.autorizarIA)) {
+    console.log(`${LOG} modo=buscar autorizado=no projectId=${projectId}`);
     return NextResponse.json(
-      { error: "tipo y territorio son requeridos" },
-      { status: 400 }
+      { error: CODIGO_REQUIERE_AUTORIZACION_IA, mensaje: MENSAJE_REQUIERE_AUTORIZACION_POR_ACCION.contexto_electoral_web },
+      { status: 409 }
     );
   }
 
-  if (!VALID_TYPES.includes(tipo)) {
-    return NextResponse.json({ error: "tipo inválido" }, { status: 400 });
-  }
-
+  let r: Awaited<ReturnType<typeof buscarContextoElectoralWeb>>;
   try {
-    const result =
-      tipo === "economic"
-        ? await fetchWebEconomicContext(territorio)
-        : tipo === "legal"
-          ? await fetchWebLegalContext(territorio)
-          : await fetchWebElectoralContext(territorio);
-
-    return NextResponse.json(result, { status: 200 });
+    r = await buscarContextoElectoralWeb(territorio);
   } catch (err) {
-    console.error("[web-context f2] Error fetching context:", err);
-    return NextResponse.json(
-      { disponible: false, indicadores: [] },
-      { status: 200 }
-    );
+    console.log(`${LOG} modo=buscar estado=consulta_fallida etapa=desconocida motivo=excepcion projectId=${projectId}`);
+    console.error(`${LOG} búsqueda fallida:`, err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "consulta_fallida", etapa: "desconocida" }, { status: 502 });
+  }
+  switch (r.estado) {
+    case "encontrado":
+      console.log(`${LOG} modo=buscar estado=encontrado projectId=${projectId}`);
+      return NextResponse.json({ estado: "encontrado", resultado: r.resultado, desdeCache: r.desdeCache }, { status: 200 });
+    case "sin_resultados":
+      console.log(`${LOG} modo=buscar estado=sin_resultados projectId=${projectId}`);
+      return NextResponse.json({ estado: "sin_resultados" }, { status: 200 });
+    case "no_configurado":
+      console.log(`${LOG} modo=buscar estado=servicio_no_configurado projectId=${projectId}`);
+      return NextResponse.json(
+        { error: "servicio_no_configurado", mensaje: "El servicio de búsqueda no está configurado. No se buscó nada." },
+        { status: 503 }
+      );
+    case "fallo_busqueda":
+    case "fallo_modelo": {
+      // etapa and motivo are fixed codes (never the territory, the results or a secret): they say WHERE it failed.
+      const etapa = r.estado === "fallo_busqueda" ? "busqueda" : "modelo";
+      console.log(`${LOG} modo=buscar estado=consulta_fallida etapa=${etapa} motivo=${r.motivo} projectId=${projectId}`);
+      return NextResponse.json({ error: "consulta_fallida", etapa }, { status: 502 });
+    }
   }
 }

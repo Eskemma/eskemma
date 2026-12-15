@@ -85,12 +85,23 @@ function getSystemPrompt(tipo: string): string {
   return EXTRACTION_SYSTEM_ECONOMIC;
 }
 
-export async function extractContextWithClaude(
+/** H-V112 — result of an extraction that says whether it FAILED (model error, unexpected stop, unreadable output).
+ *  `motivo` is a short fixed code for the server log (`max_tokens`, `api_429`, `sin_json`…): never content or secrets. */
+export type ExtraccionDetallada =
+  | { ok: true; resultado: WebContextResult }
+  | { ok: false; causa: "modelo" | "salida"; motivo: string };
+
+/**
+ * H-V112 — same call as `extractContextWithClaude`, but a failure is reported as a failure and not as
+ * `{disponible:false}`: "the model said there is nothing" and "the model could not be asked" are different for the
+ * person. With no snippets it does NOT call the model (same as before).
+ */
+export async function extraerContextoDetallado(
   snippets: SearchResult[],
   tipo = "economic"
-): Promise<WebContextResult> {
+): Promise<ExtraccionDetallada> {
   if (snippets.length === 0) {
-    return { disponible: false, indicadores: [] };
+    return { ok: true, resultado: { disponible: false, indicadores: [] } };
   }
 
   const snippetText = snippets
@@ -107,14 +118,15 @@ export async function extractContextWithClaude(
     });
   } catch (err) {
     console.error("[extractContextWithClaude] Anthropic API error", err);
-    return { disponible: false, indicadores: [] };
+    const status = (err as { status?: unknown } | null)?.status;
+    return { ok: false, causa: "modelo", motivo: typeof status === "number" ? `api_${status}` : "api_error" };
   }
 
   if (response.stop_reason !== "end_turn") {
     console.error(
       `[extractContextWithClaude] Unexpected stop_reason: ${response.stop_reason}`
     );
-    return { disponible: false, indicadores: [] };
+    return { ok: false, causa: "salida", motivo: String(response.stop_reason ?? "sin_stop_reason") };
   }
 
   const text =
@@ -123,13 +135,22 @@ export async function extractContextWithClaude(
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) {
     console.error("[extractContextWithClaude] No JSON in output:", text.slice(0, 200));
-    return { disponible: false, indicadores: [] };
+    return { ok: false, causa: "salida", motivo: "sin_json" };
   }
 
   try {
-    return JSON.parse(match[0]) as WebContextResult;
+    return { ok: true, resultado: JSON.parse(match[0]) as WebContextResult };
   } catch {
     console.error("[extractContextWithClaude] JSON parse failed:", match[0].slice(0, 200));
-    return { disponible: false, indicadores: [] };
+    return { ok: false, causa: "salida", motivo: "json_invalido" };
   }
+}
+
+/** Old contract, unchanged: any failure is `{disponible:false, indicadores:[]}`. */
+export async function extractContextWithClaude(
+  snippets: SearchResult[],
+  tipo = "economic"
+): Promise<WebContextResult> {
+  const r = await extraerContextoDetallado(snippets, tipo);
+  return r.ok ? r.resultado : { disponible: false, indicadores: [] };
 }

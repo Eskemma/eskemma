@@ -55,6 +55,8 @@ export type AccionGuardado =
   | "volver_a_version"
   // C4c-2a: «volver a una versión anterior» del análisis de la Fase 2 (f2/m1/volver). Cableado PARALELO al de F3 (H-V100).
   | "volver_a_version_f2"
+  // H-V112: la búsqueda autorizada del contexto electoral de la web en F2 (f2/web-context, modo «buscar»).
+  | "buscar_contexto_web"
   | "cambiar_asignacion"
   | "reconocer_sesgo"
   | "editar_exploracion"
@@ -112,6 +114,7 @@ export const GRUPO_ACCION = {
   entregar_canal1: "simple",
   volver_a_version: "simple",
   volver_a_version_f2: "simple",
+  buscar_contexto_web: "simple",
   cambiar_asignacion: "simple",
   reconocer_sesgo: "simple",
   editar_exploracion: "simple",
@@ -278,6 +281,8 @@ function sujeto(accion: AccionGuardado, ctx: ContextoGuardado): string {
       return "la vuelta a la versión anterior";
     case "volver_a_version_f2":
       return "la vuelta a la versión anterior del análisis";
+    case "buscar_contexto_web":
+      return "la búsqueda del contexto electoral en la web";
     case "cambiar_asignacion":
       return ctx.cambio ?? "el cambio de la asignación";
     case "reconocer_sesgo":
@@ -359,6 +364,8 @@ function consecuencia(accion: AccionGuardado): string {
       return "El resultado sigue como estaba.";
     case "volver_a_version_f2":
       return "El análisis sigue como estaba.";
+    case "buscar_contexto_web":
+      return "No se guardó ningún contexto nuevo.";
     case "cambiar_asignacion":
       return "La asignación queda como estaba; inténtalo de nuevo.";
     case "reconocer_sesgo":
@@ -602,6 +609,26 @@ const TEXTOS_SIMPLES: Record<
     noEncontrado: "No se encontró el proyecto o esa versión; puede que ya no se conserve. Recarga el historial.",
     permiso: "No tienes permiso para hacer este cambio.",
     especifico: () => null,
+  },
+  // H-V112. Una búsqueda que se perdió en el camino PUDO hacerse y cobrarse: el texto lo dice y no ofrece reintentar a
+  // ciegas. Lo que el servidor CERTIFICA (503 sin servicio, 502 consulta fallida) dice «no se pudo consultar».
+  buscar_contexto_web: {
+    hecho: "hecho (y cobrado)",
+    verificar: "recarga la página: si encontró información, aparecerá guardada.",
+    noEncontrado: "No se encontró el proyecto; puede que ya no exista o que no colabores en él. Recarga la página.",
+    permiso: "No tienes permiso para consultar el contexto de este proyecto.",
+    especifico: (r) =>
+      r.status === 409 && r.codigo === "requiere_autorizacion_ia"
+        ? "La búsqueda del contexto electoral en la web necesita tu autorización. No se buscó nada; vuelve a pulsar «Buscar contexto electoral»."
+        : r.status === 409 && r.codigo === "no_aplica"
+          ? "El contexto electoral de la web solo aplica a proyectos fuera de México de tipo electoral, gubernamental o legislativo. No se buscó nada."
+          : null,
+    certero: (r) =>
+      r.codigo === "servicio_no_configurado"
+        ? "No se pudo consultar el contexto electoral de la web: el servicio de búsqueda no está configurado. No se buscó nada; avisa al equipo de Eskemma."
+        : r.codigo === "consulta_fallida"
+          ? "No se pudo consultar el contexto electoral de la web. No se encontró ni se descartó información; puedes intentarlo de nuevo."
+          : null,
   },
   cambiar_asignacion: {
     hecho: "registrado",

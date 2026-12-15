@@ -121,6 +121,15 @@
         "lib/moddulo/controlRecarga.ts",
         "lib/moddulo/clasificacionAplicarProyecto.ts"
       ]
+    },
+    {
+      "id": "contexto-web-f2",
+      "anchor": "contexto electoral de la web en F2 bajo autorización",
+      "description": "Sección C4C-HV112 (dentro de «Historial unificado»): contrato de POST /api/moddulo/f2/web-context (proyecto obligatorio, modo cache de solo lectura, modo buscar con autorizarIA) y de lib/search (buscarContextoElectoralWeb, buscarDetallado, extraerContextoDetallado, clave de caché por día UTC). Agregada 26-12-15. NO citar la frase del ancla en otras líneas de CLAUDE.md: scripts/check-docs-freshness.test.ts exige una sola coincidencia.",
+      "paths": [
+        "app/api/moddulo/f2/web-context",
+        "lib/search"
+      ]
     }
   ]
 }
