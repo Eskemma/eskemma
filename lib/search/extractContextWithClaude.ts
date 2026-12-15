@@ -43,6 +43,7 @@ Se te dan snippets de búsqueda web con título, URL y descripción.
 Basa tu respuesta ÚNICAMENTE en lo que dicen esos snippets — no inventes ni parafrasees contenido que no aparezca explícitamente en el texto.
 Si un campo fecha no aparece en el snippet, usa fecha: null.
 "valor" puede ser numérico (porcentaje de votos, participación) o textual (nombre de partido ganador, resultado de elección).
+Devuelve como máximo 6 indicadores: los más relevantes y recientes, sin repetir el mismo dato de distintas fuentes.
 Responde SOLO con un objeto JSON válido, sin narrativa ni explicaciones:
 
 {
@@ -78,6 +79,16 @@ Responde SOLO con un objeto JSON válido, sin narrativa ni explicaciones:
 Si los snippets no confirman el territorio descrito con confianza suficiente:
 { "disponible": false, "indicadores": [] }`;
 
+// H-V132: 800 tokens cut the electoral extraction with 7 results (stop_reason max_tokens, seen 26-12-15). The electoral,
+// economic and legal outputs are lists of up to ~6-8 indicators with long URLs; the geographic one is one short
+// description, so it keeps 800. The cost only rises when the answer would have been cut (up to ~+0.0105 $ per call).
+const MAX_TOKENS_POR_TIPO: Record<string, number> = { electoral: 1500, economic: 1500, legal: 1500, geographic: 800 };
+
+/** Output limit of the extraction for a context type (an unknown type uses the economic prompt, so its limit too). */
+export function maxTokensDeExtraccion(tipo: string): number {
+  return MAX_TOKENS_POR_TIPO[tipo] ?? MAX_TOKENS_POR_TIPO.economic;
+}
+
 function getSystemPrompt(tipo: string): string {
   if (tipo === "legal") return EXTRACTION_SYSTEM_LEGAL;
   if (tipo === "electoral") return EXTRACTION_SYSTEM_ELECTORAL;
@@ -112,7 +123,7 @@ export async function extraerContextoDetallado(
   try {
     response = await anthropic.messages.create({
       model: CLAUDE_MODEL,
-      max_tokens: 800,
+      max_tokens: maxTokensDeExtraccion(tipo),
       system: getSystemPrompt(tipo),
       messages: [{ role: "user", content: snippetText }],
     });
@@ -146,11 +157,17 @@ export async function extraerContextoDetallado(
   }
 }
 
-/** Old contract, unchanged: any failure is `{disponible:false, indicadores:[]}`. */
+/** Old contract, unchanged: any failure is `{disponible:false, indicadores:[]}` (now with a log line with the reason). */
 export async function extractContextWithClaude(
   snippets: SearchResult[],
   tipo = "economic"
 ): Promise<WebContextResult> {
   const r = await extraerContextoDetallado(snippets, tipo);
-  return r.ok ? r.resultado : { disponible: false, indicadores: [] };
+  if (!r.ok) {
+    // The old contract hides the failure behind «no data» (generate-m1-express goes on without web context). Leave a
+    // trace with the reason: fixed codes only, never content or secrets.
+    console.warn(`[extractContextWithClaude] extraccion_fallida tipo=${tipo} etapa=${r.causa} motivo=${r.motivo}`);
+    return { disponible: false, indicadores: [] };
+  }
+  return r.resultado;
 }

@@ -899,6 +899,8 @@ describe("catálogo de acciones (6a): la infraestructura derivada no cambia la p
       "volver_a_version", // C4b-1b
       "volver_a_version_f2", // C4c-2a
       "buscar_contexto_web", // H-V112
+      "verificar_territorio_libre", // ronda ABCD
+      "sugerir_territorio", // ronda ABCD
       "cambiar_asignacion",
       "reconocer_sesgo",
       "editar_exploracion",
@@ -913,7 +915,7 @@ describe("catálogo de acciones (6a): la infraestructura derivada no cambia la p
     expect([...ACCIONES_NO_BLOQUEANTES]).toEqual(["registrar_aprobacion", "importar_adjuntos_moddulo"]);
   });
 
-  it("el catálogo clasifica TODAS las acciones (41), sin duplicar grupos ni dejar ninguna fuera", () => {
+  it("el catálogo clasifica TODAS las acciones (43), sin duplicar grupos ni dejar ninguna fuera", () => {
     const todas = Object.keys(GRUPO_ACCION).sort();
     expect(todas).toEqual(
       [
@@ -925,7 +927,7 @@ describe("catálogo de acciones (6a): la infraestructura derivada no cambia la p
         "eliminar_cadena_impacto", "eliminar_reporte_sesion", "desvincular_sesion",
         "cambiar_monitoreo_automatico", "desvincular_pestel",
         "agregar_cadena_impacto", "marcar_alerta_leida", "aprobar_resultado", "cambiar_asignacion",
-        "entregar_canal1", "volver_a_version", "volver_a_version_f2", "buscar_contexto_web", "reconocer_sesgo", "editar_exploracion", "archivar_exploracion",
+        "entregar_canal1", "volver_a_version", "volver_a_version_f2", "buscar_contexto_web", "verificar_territorio_libre", "sugerir_territorio", "reconocer_sesgo", "editar_exploracion", "archivar_exploracion",
         "guardar_edicion_m1", "aprobar_m1", "generar_motores", "reabrir_m1", "generar_m1",
       ].sort()
     );

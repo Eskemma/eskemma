@@ -7,6 +7,7 @@
 
 export const RETIRO_COLECCION = "retiros_rutas";
 export const RETIRO_EXPORT_TO_MODDULO = "export-to-moddulo";
+export const RETIRO_INTERNAL_WEB_CONTEXT = "internal-web-context";
 
 export const MENSAJE_RETIRO_EXPORT_TO_MODDULO =
   "Esta ruta fue retirada. Para vincular un análisis de Centinela con un proyecto de Moddulo usa, en Centinela, " +
@@ -63,4 +64,18 @@ export function crearLimitador(ventanaMs: number, reloj: () => number = () => Da
       pendiente = { total: pendiente.total + c.total, sinSesion: pendiente.sinSesion + c.sinSesion };
     },
   };
+}
+
+// ── internal/web-context (ronda ABCD, H-V130) ─────────────────────────────────────────────────────────────────────
+// Unlike export-to-moddulo (a route for logged-in people, where the anonymous calls were part of what was measured),
+// this one is protected by a shared secret: it counts ONLY calls that bring the valid secret. Wrong or missing secret =
+// 401 and NOTHING is written, so internet noise never writes to Firestore and the counter measures real callers.
+//   retiros_rutas/internal-web-context = { total, ultimaLlamada }   (no uid, no IP, no payload, no secret)
+
+export const MENSAJE_RETIRO_INTERNAL_WEB_CONTEXT =
+  "Esta ruta interna fue retirada. El contexto web de un territorio fuera de México lo consulta Moddulo F2, con la autorización de la persona.";
+
+/** Counter fields of a route with no session concept: only the total and the date. */
+export function camposContadorSimple(conteo: { total: number }, v: ValoresContador): Record<string, unknown> {
+  return { total: v.increment(conteo.total), ultimaLlamada: v.ahora };
 }

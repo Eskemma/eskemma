@@ -487,12 +487,20 @@ describe("E — `autorizarIA: true` solo sale del botón del modal", () => {
 
   // H-V112 (edición declarada): hay un SEGUNDO origen legítimo, el «Autorizar y buscar» del contexto electoral web
   // (ContextoWebElectoral.tsx). La aserción sobre la página («Nuevo análisis») no cambia.
-  it("exactamente dos `autorizarIA: true` en el código (no pruebas): «Nuevo análisis» (página) y el contexto web (H-V112)", () => {
+  // Ronda ABCD (edición declarada, antes → después): antes «exactamente dos» (ContextoWebElectoral y la página); ahora
+  // cuatro valores en tres archivos: los dos de TerritorySelector (el «Autorizar y verificar» y el «Autorizar y sugerir»,
+  // cada uno dentro de su `onConfirmar`) más los dos de antes.
+  it("exactamente cuatro `autorizarIA: true` en el código (no pruebas): «Nuevo análisis» (página), el contexto web (H-V112) y los dos del selector de territorio", () => {
     // Sin comentarios y sin la anotación de TIPO `{ huella: …; autorizarIA: true }` (miembro precedido por «;»): solo valores.
     const VALOR = /(?<!;\s*)autorizarIA:\s*true/g;
     const con = codigo.flatMap(({ r, t }) => (sinComentarios(t).match(VALOR) ?? []).map(() => r)).sort();
     const CONTEXTO_WEB = "app/moddulo/proyecto/[projectId]/exploracion/components/ContextoWebElectoral.tsx";
-    expect(con).toEqual([CONTEXTO_WEB, "app/moddulo/proyecto/[projectId]/exploracion/page.tsx"]);
+    const SELECTOR = "app/components/shared/TerritorySelector.tsx";
+    expect(con).toEqual([SELECTOR, SELECTOR, CONTEXTO_WEB, "app/moddulo/proyecto/[projectId]/exploracion/page.tsx"]);
+    const sel = sinComentarios(codigo.find((c) => c.r === SELECTOR)!.t);
+    const previos = [...sel.matchAll(VALOR)].map((m) => sel.slice(Math.max(0, (m.index ?? 0) - 120), m.index));
+    expect(previos[0]).toMatch(/onConfirmar=\{\(\) => void sugerirConIA\(\{\s*$/);
+    expect(previos[1]).toMatch(/onConfirmar=\{\(\) => void handleVerificarAsistente\(\{\s*$/);
     const web = sinComentarios(codigo.find((c) => c.r === CONTEXTO_WEB)!.t);
     const iw = web.search(VALOR);
     expect(web.slice(Math.max(0, iw - 200), iw)).toMatch(/onConfirmar=\{\(\) => ctx\.buscar\(\{\s*$/);
@@ -515,11 +523,15 @@ describe("E — `autorizarIA: true` solo sale del botón del modal", () => {
     expect(con).toEqual(["app/moddulo/proyecto/[projectId]/exploracion/page.tsx", "app/moddulo/proyecto/[projectId]/exploracion/page.tsx"]);
   });
   // H-V112 (edición declarada): se suman la ruta y el componente del contexto electoral web.
-  it("ningún otro archivo de código menciona `autorizarIA` salvo las dos rutas, la página y el componente del contexto web", () => {
+  // Ronda ABCD (edición declarada): se suman las rutas verificar-territorio-libre y sugerir-territorio y TerritorySelector.
+  it("ningún otro archivo de código menciona `autorizarIA` salvo las cuatro rutas, la página, el contexto web y el selector de territorio", () => {
     const con = codigo.filter(({ t }) => sinComentarios(t).includes("autorizarIA")).map(({ r }) => r).sort();
     expect(con).toEqual([
       "app/api/moddulo/f2/generate-m1-express/route.ts",
       "app/api/moddulo/f2/web-context/route.ts",
+      "app/api/moddulo/sugerir-territorio/route.ts",
+      "app/api/moddulo/verificar-territorio-libre/route.ts",
+      "app/components/shared/TerritorySelector.tsx",
       "app/moddulo/proyecto/[projectId]/exploracion/components/ContextoWebElectoral.tsx",
       "app/moddulo/proyecto/[projectId]/exploracion/page.tsx",
     ]);

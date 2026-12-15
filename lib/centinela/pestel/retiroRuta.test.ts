@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { MENSAJE_RETIRO_EXPORT_TO_MODDULO, camposContador, crearLimitador, cuerpoRetiro, RETIRO_COLECCION, RETIRO_EXPORT_TO_MODDULO } from "./retiroRuta";
+import { MENSAJE_RETIRO_EXPORT_TO_MODDULO, MENSAJE_RETIRO_INTERNAL_WEB_CONTEXT, RETIRO_INTERNAL_WEB_CONTEXT, camposContadorSimple, camposContador, crearLimitador, cuerpoRetiro, RETIRO_COLECCION, RETIRO_EXPORT_TO_MODDULO } from "./retiroRuta";
 
 const RAIZ = path.resolve(__dirname, "../../..");
 const leer = (p: string) => fs.readFileSync(path.join(RAIZ, p), "utf8");
@@ -43,5 +43,12 @@ describe("retiroRuta", () => {
     l.devolver(w);
     t = 2000;
     expect(l.registrar(false)).toEqual({ total: 2, sinSesion: 1 });
+  });
+  it("internal/web-context (ronda ABCD): documento propio y campos solo total y fecha", () => {
+    expect(`${RETIRO_COLECCION}/${RETIRO_INTERNAL_WEB_CONTEXT}`).toBe("retiros_rutas/internal-web-context");
+    expect(MENSAJE_RETIRO_INTERNAL_WEB_CONTEXT).toContain("retirada");
+    const c = camposContadorSimple({ total: 4 }, { increment: (n) => ({ n }), ahora: "T" });
+    expect(c).toEqual({ total: { n: 4 }, ultimaLlamada: "T" });
+    expect(Object.keys(c).sort()).toEqual(["total", "ultimaLlamada"]);
   });
 });

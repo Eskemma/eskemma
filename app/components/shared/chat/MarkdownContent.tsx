@@ -4,7 +4,7 @@
 // Renderer markdown compartido para paneles de chat del ecosistema.
 // Extraído del patrón de app/moddulo/components/ModduloChat.tsx (que NO
 // se modifica en esta ronda — ver deuda técnica en CLAUDE.md: ModduloChat
-// y AdvisorPanel quedan pendientes de migrar a estas primitivas).
+// queda pendiente de migrar a estas primitivas; AdvisorPanel se retiró en la ronda ABCD).
 
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";

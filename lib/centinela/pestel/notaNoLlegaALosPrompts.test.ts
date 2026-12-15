@@ -7,7 +7,7 @@ const RAIZ = join(__dirname, "../../..");
 const leer = (rel: string) => readFileSync(join(RAIZ, rel), "utf8");
 
 describe("la nota no entra en los prompts ni en el mapa", () => {
-  it.each(["lib/ai/phases/prompts.ts", "app/api/moddulo/f2/generate-dvs/route.ts", "app/api/moddulo/f2/regenerate-m5/route.ts", "lib/centinela/pestel/transformToMapaPESTEL.ts"])(
+  it.each(["lib/ai/phases/prompts.ts", "app/api/moddulo/f2/generate-dvs/route.ts", "lib/centinela/pestel/transformToMapaPESTEL.ts"])(
     "%s no menciona aprobacionOrigen ni la nota de aprobación",
     (rel) => {
       const t = leer(rel);

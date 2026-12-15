@@ -44,8 +44,8 @@ Todas las rutas de M1 responden `409 fase_cerrada` con la fase cerrada (`lib/mod
 
 `decidirCompuertaM1` (`lib/moddulo/compuertaM1.ts`): sin registro `m1` o sin payload → `sin_m1` (el proyecto anterior sigue como siempre); aprobación vigente y copia congelada cuya huella coincide con `aprobacion.huella` → `pasa` (devuelve la **copia** y la huella); en otro caso `bloquea` (`no_aprobado` o `copia_inconsistente`).
 
-- `generate-dvs`, `regenerate-m5`, `approve-motor`, `save-draft` y `finalize-dvs` responden `409 m1_no_aprobado` (`respuestaM1NoAprobado`) cuando la compuerta bloquea, **antes de llamar al modelo**.
-- `generate-dvs` y `regenerate-m5` generan desde la **copia congelada**, no desde el payload, y capturan la huella al inicio.
+- `generate-dvs`, `approve-motor`, `save-draft` y `finalize-dvs` responden `409 m1_no_aprobado` (`respuestaM1NoAprobado`) cuando la compuerta bloquea, **antes de llamar al modelo**.
+- `generate-dvs` genera desde la **copia congelada**, no desde el payload, y captura la huella al inicio.
 - La escritura final es una transacción que revalida con `coincideCompuertaM1` contra la huella capturada; si el M1 se reabrió o se aprobó otro contenido mientras el modelo generaba, responde 409 sin escribir.
 - Proyectos sin `m1` o sin payload (anteriores, formulario, tras desvincular): nada cambia (`sin_m1`).
 

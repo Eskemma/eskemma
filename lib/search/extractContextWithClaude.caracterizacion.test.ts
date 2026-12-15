@@ -16,6 +16,7 @@ const resp = (text: string, stop_reason = "end_turn") => ({ stop_reason, content
 beforeEach(() => {
   create.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 describe("extractContextWithClaude (caracterización de la base)", () => {
@@ -23,13 +24,13 @@ describe("extractContextWithClaude (caracterización de la base)", () => {
     expect(await extractContextWithClaude([], "electoral")).toEqual(NEGATIVO);
     expect(create).not.toHaveBeenCalled();
   });
-  it("llama una vez con el modelo, max_tokens 800 y los resultados numerados", async () => {
+  it("llama una vez con el modelo, max_tokens 1500 (electoral, H-V132; antes 800) y los resultados numerados", async () => {
     create.mockResolvedValue(resp('{"disponible":true,"indicadores":[]}'));
     await extractContextWithClaude(SNIPPETS, "electoral");
     expect(create).toHaveBeenCalledTimes(1);
     const p = create.mock.calls[0][0];
     expect(p.model).toBe("modelo-de-prueba");
-    expect(p.max_tokens).toBe(800);
+    expect(p.max_tokens).toBe(1500);
     expect(p.system).toMatch(/^Eres un extractor de contexto electoral\./);
     expect(p.messages).toEqual([{ role: "user", content: "[1] T\nS\nURL: https://a" }]);
   });

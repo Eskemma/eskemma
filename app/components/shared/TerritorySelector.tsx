@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { Territorio, NivelTerritorial } from "@/types/pestel.types";
 import type { DistritoSeleccionado, MunicipioSeleccionado } from "@/types/shared.types";
 import InfoTooltip from "@/app/components/ui/InfoTooltip";
@@ -10,7 +10,17 @@ import { getCveEntidad } from "@/lib/geo/estadoCve";
 import { formatDistritoLabel } from "@/lib/geo/formatDistrito";
 import { resolverPrimerElemento } from "@/lib/moddulo/territorioPlural";
 import { detectarSenalesTexto } from "@/lib/moddulo/territorioHeuristicas";
-import type { WebContextResult } from "@/lib/search/SearchProvider";
+import ModalAutorizacionIA from "@/app/components/shared/ModalAutorizacionIA";
+import { textosModalAutorizacionIA } from "@/lib/moddulo/textosAutorizacionIA";
+import { leerRespuestaGuardado } from "@/lib/moddulo/leerRespuestaGuardado";
+import {
+  prepararEntradaSugerencia,
+  resolverAplicacionSugerencia,
+  vistaTrasSugerencia,
+  vistaTrasVerificacion,
+  type VistaSugerencia,
+  type VistaVerificacion,
+} from "@/lib/moddulo/territorioIA";
 import PartidosMultiSelect, { type MultiSelectOption } from "@/app/sefix/components/elecciones/PartidosMultiSelect";
 import { NOMBRES_ESTADO_ORDENADOS } from "@/lib/geo/estados";
 import type { CandidatoReferencia, ResultadoDesambiguacion } from "@/lib/geo/desambiguar";
@@ -140,13 +150,17 @@ export default function TerritorySelector({
   const [pais, setPais] = useState(territorio?.pais ?? "");
   const [nivel, setNivel] = useState<NivelTerritorial>(territorio?.nivel ?? "estatal");
 
-  // Fase 4 (26-08-18) — sugerencia de nivel territorial, solo para
-  // territorio NUEVO (nunca sobrescribe un proyecto ya persistido). Piso
-  // determinista (detectarSenalesTexto, sin red) primero; techo con
-  // modelo (/api/moddulo/sugerir-territorio) SOLO si el piso no dio
-  // señal — una sola vez al montar, nunca en cada tecla (el usuario ya
-  // terminó de escribir nombre/descripción en el Paso 1 del wizard).
+  // Fase 4 (26-08-18) — sugerencia de nivel territorial, solo para territorio NUEVO (nunca sobrescribe un proyecto ya
+  // persistido). Piso determinista (detectarSenalesTexto, sin red, gratis) primero y automático, una sola vez al montar.
+  // Ronda ABCD (26-12-15): el techo con modelo YA NO corre solo. Si el piso no dio señal aparece el botón «Sugerir con
+  // IA»; solo «Autorizar y sugerir» del modal llama a /api/moddulo/sugerir-territorio (aplica a todos los países).
   const [nivelSugerido, setNivelSugerido] = useState(false);
+  const [sugerenciaDisponible, setSugerenciaDisponible] = useState(false);
+  const [modalSugerir, setModalSugerir] = useState(false);
+  const [sugiriendo, setSugiriendo] = useState(false);
+  const [vistaSugerencia, setVistaSugerencia] = useState<VistaSugerencia | null>(null);
+  // Counts the manual changes of the level: the suggestion that arrives after the person touched it never overwrites it.
+  const edicionesNivel = useRef(0);
   useEffect(() => {
     if (territorio) return; // territorio ya existente — nunca se sobreescribe
     if (!nombreProyecto?.trim() && !descripcionProyecto?.trim()) return;
@@ -158,28 +172,37 @@ export default function TerritorySelector({
       setNivelSugerido(true);
       return;
     }
-
-    let cancelado = false;
-    fetch("/api/moddulo/sugerir-territorio", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre: nombreProyecto ?? "", descripcion: descripcionProyecto ?? "", tipo: tipoProyecto }),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelado || !data) return;
-        if (data.confianza === "alta" && data.nivel) {
-          setPais("México");
-          setNivel(data.nivel);
-          setNivelSugerido(true);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelado = true;
-    };
+    setSugerenciaDisponible(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** The authorization the request carries: the ONLY value literal is the one in the modal's «Autorizar y sugerir». */
+  type Autorizacion = Record<"autorizarIA", true>;
+  async function sugerirConIA(extra: Autorizacion) {
+    const entrada = prepararEntradaSugerencia(nombreProyecto ?? "", descripcionProyecto ?? "");
+    const edicionesAlPedir = edicionesNivel.current;
+    setModalSugerir(false);
+    setSugiriendo(true);
+    setVistaSugerencia(null);
+    const { resp, datos } = await leerRespuestaGuardado(() =>
+      fetch("/api/moddulo/sugerir-territorio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: entrada.nombre, descripcion: entrada.descripcion, tipo: tipoProyecto, ...extra }),
+      })
+    );
+    setSugiriendo(false);
+    const vista = resolverAplicacionSugerencia(vistaTrasSugerencia(resp, datos), edicionesAlPedir, edicionesNivel.current);
+    setVistaSugerencia(vista);
+    if (vista.fase === "aplicar") {
+      setPais((p) => p || "México"); // never overwrites a country the person already chose
+      setNivel(vista.nivel);
+      setNivelSugerido(true);
+      setSugerenciaDisponible(false);
+    } else if (vista.fase === "sin_senal" || vista.fase === "sin_aplicar") {
+      setSugerenciaDisponible(false); // the model answered: another click would only charge again
+    }
+  }
 
   // Decisión 1 (Ronda 3, 26-08-16) — control de Estados UNIFICADO para los
   // 3 niveles no-nacionales (antes: Estatal tenía su propio multi-select y
@@ -255,26 +278,23 @@ export default function TerritorySelector({
   // fuentes reales para territorio fuera de México. Nunca sustituye
   // estadoTexto/municipioTexto — solo confirma o degrada explícito.
   const [verificandoAsistente, setVerificandoAsistente] = useState(false);
-  const [resultadoAsistente, setResultadoAsistente] = useState<WebContextResult | null>(null);
+  const [modalVerificar, setModalVerificar] = useState(false);
+  const [vistaVerificacion, setVistaVerificacion] = useState<VistaVerificacion | null>(null);
 
-  async function handleVerificarAsistente() {
+  /** Same type as above: the ONLY value literal of the authorization here is the one in «Autorizar y verificar». */
+  async function handleVerificarAsistente(extra: Record<"autorizarIA", true>) {
+    setModalVerificar(false);
     setVerificandoAsistente(true);
-    setResultadoAsistente(null);
-    try {
-      const res = await fetch("/api/moddulo/verificar-territorio-libre", {
+    setVistaVerificacion(null);
+    const { resp, datos } = await leerRespuestaGuardado(() =>
+      fetch("/api/moddulo/verificar-territorio-libre", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pais, estado: estadoTexto, municipio: municipioTexto }),
-      });
-      const data: WebContextResult = res.ok
-        ? await res.json()
-        : { disponible: false, indicadores: [] };
-      setResultadoAsistente(data);
-    } catch {
-      setResultadoAsistente({ disponible: false, indicadores: [] });
-    } finally {
-      setVerificandoAsistente(false);
-    }
+        body: JSON.stringify({ pais, estado: estadoTexto, municipio: municipioTexto, ...extra }),
+      })
+    );
+    setVerificandoAsistente(false);
+    setVistaVerificacion(vistaTrasVerificacion(resp, datos));
   }
 
   const esMexico = pais === "México";
@@ -606,6 +626,32 @@ export default function TerritorySelector({
         </p>
       </div>
 
+      {/* Ronda ABCD — «Sugerir con IA»: solo si el método gratuito (piso determinista) no dio señal; abre el modal de
+          autorización y nunca corre solo. Aplica a todos los países. */}
+      {(sugerenciaDisponible || sugiriendo || (vistaSugerencia && vistaSugerencia.fase !== "aplicar")) && (
+        <div className="flex flex-col gap-1.5">
+          {(sugerenciaDisponible || sugiriendo) && (
+            <button
+              type="button"
+              onClick={() => setModalSugerir(true)}
+              disabled={sugiriendo}
+              className="self-start min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium border border-bluegreen-eske
+                text-bluegreen-eske dark:text-blue-eske-20 hover:bg-bluegreen-eske/10
+                disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {sugiriendo ? "Consultando…" : "Sugerir con IA"}
+            </button>
+          )}
+          {sugiriendo && <p role="status" className="text-xs text-red-eske-60 dark:text-red-eske-10">Consultando al modelo de inteligencia artificial…</p>}
+          {vistaSugerencia?.fase === "error" && (
+            <p role="alert" className="text-xs text-red-eske-60 dark:text-red-eske-10">{vistaSugerencia.mensaje}</p>
+          )}
+          {(vistaSugerencia?.fase === "sin_senal" || vistaSugerencia?.fase === "sin_aplicar") && (
+            <p role="status" className="text-xs text-black-eske-20 dark:text-[#9AAEBE]">{vistaSugerencia.mensaje}</p>
+          )}
+        </div>
+      )}
+
       {/* País */}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="pais" className="text-sm font-medium text-black-eske dark:text-[#C7D6E0]">
@@ -643,6 +689,7 @@ export default function TerritorySelector({
             id="nivel"
             value={nivel}
             onChange={(e) => {
+              edicionesNivel.current += 1;
               setNivel(e.target.value as NivelTerritorial);
               setNivelSugerido(false);
               resetCamposMexico();
@@ -657,7 +704,7 @@ export default function TerritorySelector({
           </select>
           {nivelSugerido && (
             <p className="text-xs text-bluegreen-eske dark:text-blue-eske-20">
-              Sugerido automáticamente a partir del nombre/descripción del proyecto — confírmalo o
+              Sugerido a partir del nombre/descripción del proyecto — confírmalo o
               cámbialo si no corresponde.
             </p>
           )}
@@ -1004,7 +1051,7 @@ export default function TerritorySelector({
             id="municipio-texto"
             type="text"
             value={municipioTexto}
-            onChange={(e) => { setMunicipioTexto(e.target.value); setResultadoAsistente(null); }}
+            onChange={(e) => { setMunicipioTexto(e.target.value); setVistaVerificacion(null); }}
             placeholder={esDistrito ? "ej. Circunscripción 3" : "ej. La Plata"}
             className={inputClass}
           />
@@ -1019,33 +1066,33 @@ export default function TerritorySelector({
         <div className="flex flex-col gap-1.5">
           <button
             type="button"
-            onClick={handleVerificarAsistente}
+            onClick={() => setModalVerificar(true)}
             disabled={verificandoAsistente}
-            className="self-start px-3 py-1.5 rounded-lg text-xs font-medium border border-bluegreen-eske
+            className="self-start min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-medium border border-bluegreen-eske
               text-bluegreen-eske dark:text-blue-eske-20 hover:bg-bluegreen-eske/10
               disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {verificandoAsistente ? "Verificando…" : "Verificar con asistente"}
           </button>
-          {verificandoAsistente && <p className="text-xs text-red-eske">Buscando fuentes reales…</p>}
-          {resultadoAsistente && (
-            resultadoAsistente.disponible && resultadoAsistente.indicadores.length > 0 ? (
-              <div className="flex flex-col gap-1.5 p-2.5 rounded-lg bg-green-eske/5 border border-green-eske/20">
-                <p className="text-xs font-medium text-green-eske">✓ Verificado con fuentes reales</p>
-                {resultadoAsistente.indicadores.map((ind, i) => (
-                  <div key={i} className="text-xs text-black-eske-20 dark:text-[#9AAEBE]">
-                    <p>{ind.valor}</p>
-                    <a href={ind.url} target="_blank" rel="noopener noreferrer" className="text-bluegreen-eske dark:text-blue-eske-20 hover:underline">
-                      {ind.fuente}{ind.fecha ? ` — ${ind.fecha}` : ""}
-                    </a>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-black-eske-20 dark:text-[#6D8294] italic">
-                No se pudo verificar con fuentes confiables — puedes continuar con el texto que ya escribiste.
-              </p>
-            )
+          {verificandoAsistente && <p role="status" className="text-xs text-red-eske-60 dark:text-red-eske-10">Buscando fuentes reales…</p>}
+          {vistaVerificacion?.fase === "datos" && (
+            <div className="flex flex-col gap-1.5 p-2.5 rounded-lg bg-green-eske/5 border border-green-eske/20">
+              <p className="text-xs font-medium text-green-eske">✓ Verificado con fuentes reales</p>
+              {vistaVerificacion.resultado.indicadores.map((ind, i) => (
+                <div key={i} className="text-xs text-black-eske-20 dark:text-[#9AAEBE]">
+                  <p>{ind.valor}</p>
+                  <a href={ind.url} target="_blank" rel="noopener noreferrer" className="text-bluegreen-eske dark:text-blue-eske-20 hover:underline">
+                    {ind.fuente}{ind.fecha ? ` — ${ind.fecha}` : ""}
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+          {vistaVerificacion?.fase === "sin_resultados" && (
+            <p className="text-xs text-black-eske-20 dark:text-[#6D8294] italic">{vistaVerificacion.mensaje}</p>
+          )}
+          {vistaVerificacion?.fase === "error" && (
+            <p role="alert" className="text-xs text-red-eske-60 dark:text-red-eske-10">{vistaVerificacion.mensaje}</p>
           )}
         </div>
       )}
@@ -1063,6 +1110,25 @@ export default function TerritorySelector({
             <p className="text-xs text-black-eske-20 dark:text-[#9AAEBE] mt-0.5">{territorio.pais}</p>
           )}
         </div>
+      )}
+
+      {modalSugerir && (
+        <ModalAutorizacionIA
+          textos={textosModalAutorizacionIA("sugerir_territorio", {
+            avisos: prepararEntradaSugerencia(nombreProyecto ?? "", descripcionProyecto ?? "").avisos,
+          })}
+          onConfirmar={() => void sugerirConIA({ autorizarIA: true })}
+          onCancelar={() => setModalSugerir(false)}
+        />
+      )}
+      {modalVerificar && (
+        <ModalAutorizacionIA
+          textos={textosModalAutorizacionIA("verificar_territorio_libre", {
+            territorio: [municipioTexto.trim(), estadoTexto.trim(), pais].filter(Boolean).join(", "),
+          })}
+          onConfirmar={() => void handleVerificarAsistente({ autorizarIA: true })}
+          onCancelar={() => setModalVerificar(false)}
+        />
       )}
 
       <div className="flex justify-between pt-2">

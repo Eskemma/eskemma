@@ -1,7 +1,7 @@
 // lib/moddulo/registroModelo.ts
 // One log line per model call (same format as generate-m1-express: key=value, figures only — never the
 // prompt, the answer or any data of the user) plus a final «total» line. It exists to measure the real
-// margin against the 300 s of the platform (Vercel Hobby with Fluid) in generate-dvs / regenerate-m5.
+// margin against the 300 s of the platform (Vercel Hobby with Fluid) in generate-dvs (and in the retired regenerate-m5, H-V130).
 //
 // Codes of the routes' own 500s, by motor: respuesta_truncada (stop_reason max_tokens), respuesta_invalida
 // (the answer did not parse or came empty) and fallo_modelo (the call itself failed).

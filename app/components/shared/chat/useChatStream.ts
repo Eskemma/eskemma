@@ -4,7 +4,7 @@
 // Hook del panel de chat: mantiene los mensajes, abre el SSE de
 // POST /api/fontana/chat, lee el ReadableStream y despacha los eventos
 // (text / tool_call / nav / canvas_item / done / error) a callbacks.
-// Duplica el loop de lectura SSE de ModduloChat/AdvisorPanel a propósito
+// Duplica el loop de lectura SSE de ModduloChat a propósito (AdvisorPanel se retiró en la ronda ABCD)
 // (ver deuda técnica en CLAUDE.md — esos dos no se migran esta ronda).
 
 import { useCallback, useState } from "react";

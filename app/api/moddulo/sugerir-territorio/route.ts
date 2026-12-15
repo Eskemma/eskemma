@@ -12,10 +12,27 @@
 // fondo, nunca como filtro mecánico (descartado con evidencia — ver plan
 // de Fase 4, Ronda 7).
 
+// Ronda ABCD (26-12-15): ya no corre sola al montar el formulario. La dispara el botón «Sugerir con IA» (visible solo
+// cuando el método gratuito no dio señal) y exige la autorización explícita de la persona (`autorizarIA === true`, el
+// botón «Autorizar y sugerir» del modal), comprobada ANTES de llamar al modelo. El servidor NO recorta la entrada: si
+// el nombre pasa de 200 caracteres o la descripción de 1000 responde 400 (la pantalla recorta ante la persona y se lo
+// dice en el modal). Una falla del modelo ya no se ve como «sin señal»: 502 `consulta_fallida` con su `motivo` en el
+// registro (códigos fijos, sin contenido). «ninguna» sigue significando que el modelo sí respondió y no halló pista.
+// Orden: 401 → entrada vacía (200 «ninguna», sin modelo) → 400 demasiado larga → 409 sin autorización → modelo.
+
 import { type NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
 import { anthropic, CLAUDE_MODEL } from "@/lib/ai/claude";
 import { PROJECT_TYPE_DESCRIPTIONS, type ProjectType } from "@/types/moddulo.types";
+import { autorizaIA, CODIGO_REQUIERE_AUTORIZACION_IA } from "@/lib/moddulo/autorizacionIA";
+import { MENSAJE_REQUIERE_AUTORIZACION_POR_ACCION } from "@/lib/moddulo/textosAutorizacionIA";
+import { LIMITE_DESCRIPCION_SUGERENCIA, LIMITE_NOMBRE_SUGERENCIA } from "@/lib/moddulo/territorioIA";
+
+const LOG = "[sugerir-territorio]";
+function fallo(motivo: string) {
+  console.log(`${LOG} estado=consulta_fallida etapa=modelo motivo=${motivo}`);
+  return NextResponse.json({ error: "consulta_fallida", etapa: "modelo" }, { status: 502 });
+}
 
 const NIVELES_VALIDOS = ["nacional", "estatal", "municipal", "distrito_federal", "distrito_local"] as const;
 type NivelValido = (typeof NIVELES_VALIDOS)[number];
@@ -49,6 +66,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ nivel: null, esPlural: false, confianza: "ninguna" }, { status: 200 });
   }
 
+  if (nombre.length > LIMITE_NOMBRE_SUGERENCIA || descripcion.length > LIMITE_DESCRIPCION_SUGERENCIA) {
+    return NextResponse.json(
+      { error: "entrada_demasiado_larga", limiteNombre: LIMITE_NOMBRE_SUGERENCIA, limiteDescripcion: LIMITE_DESCRIPCION_SUGERENCIA },
+      { status: 400 }
+    );
+  }
+
+  if (!autorizaIA(body?.autorizarIA)) {
+    console.log(`${LOG} autorizado=no`);
+    return NextResponse.json(
+      { error: CODIGO_REQUIERE_AUTORIZACION_IA, mensaje: MENSAJE_REQUIERE_AUTORIZACION_POR_ACCION.sugerir_territorio },
+      { status: 409 }
+    );
+  }
+
   const tipoContexto = tipo && PROJECT_TYPE_DESCRIPTIONS[tipo]
     ? `\nTipo de proyecto: ${tipo} (${PROJECT_TYPE_DESCRIPTIONS[tipo]})`
     : "";
@@ -67,9 +99,7 @@ export async function POST(request: NextRequest) {
     });
 
     const textBlock = response.content.find((b) => b.type === "text");
-    if (!textBlock || textBlock.type !== "text") {
-      return NextResponse.json({ nivel: null, esPlural: false, confianza: "ninguna" }, { status: 200 });
-    }
+    if (!textBlock || textBlock.type !== "text") return fallo("sin_texto");
 
     // Claude a veces envuelve el JSON en fence de markdown (```json ... ```)
     // pese a la instrucción de responder SOLO el objeto — mismo patrón de
@@ -77,20 +107,27 @@ export async function POST(request: NextRequest) {
     // encontrado y corregido ahí el 26-08-17, mismo tipo de falla aquí).
     const fenceMatch = textBlock.text.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```\s*$/i);
     const jsonText = fenceMatch ? fenceMatch[1] : textBlock.text;
-    const parsed = JSON.parse(jsonText);
+    let parsed: { nivel?: unknown; esPlural?: unknown; confianza?: unknown };
+    try {
+      parsed = JSON.parse(jsonText);
+    } catch {
+      return fallo("json_invalido");
+    }
+    if (!parsed || typeof parsed !== "object") return fallo("json_invalido");
     const nivel: NivelValido | null =
       typeof parsed.nivel === "string" && (NIVELES_VALIDOS as readonly string[]).includes(parsed.nivel)
         ? (parsed.nivel as NivelValido)
         : null;
-    const confianza = ["alta", "baja", "ninguna"].includes(parsed.confianza) ? parsed.confianza : "ninguna";
+    const confianza = ["alta", "baja", "ninguna"].includes(String(parsed.confianza)) ? (parsed.confianza as string) : "ninguna";
 
     return NextResponse.json({
       nivel: confianza === "ninguna" ? null : nivel,
       esPlural: Boolean(parsed.esPlural),
       confianza,
     });
-  } catch {
-    // Fallo de parseo/API — nunca fabricar una sugerencia, degradar a "sin señal".
-    return NextResponse.json({ nivel: null, esPlural: false, confianza: "ninguna" }, { status: 200 });
+  } catch (err) {
+    // Fallo de la API — nunca fabricar una sugerencia; se dice que falló (la consulta pudo cobrarse).
+    const status = (err as { status?: unknown } | null)?.status;
+    return fallo(typeof status === "number" ? `api_${status}` : "api_error");
   }
 }

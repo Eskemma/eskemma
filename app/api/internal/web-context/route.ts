@@ -1,21 +1,26 @@
 // POST /api/internal/web-context
-// Internal endpoint for Cloud Functions to fetch web economic/legal/electoral
-// context for non-Mexico projects. Protected by X-Internal-Secret header.
+// RETIRED (ronda ABCD, H-V130). It was an internal endpoint "for Cloud Functions" (X-Internal-Secret) that fetched the web
+// economic/legal/electoral context and paid Brave + the model with no authorization from anyone. No caller exists in
+// the repo or in functions/src [C]; whether an outside caller holds the secret cannot be known from here [ND].
+// Now: the secret is checked first, exactly as before (wrong or missing secret = 401, nothing is written). Only a call
+// with the VALID secret gets 410 and is counted in retiros_rutas/internal-web-context ({ total, ultimaLlamada }: no
+// uid, no IP, no payload, no secret), so the counter measures real callers and not internet noise. The 410 does not
+// read the body, calls neither Brave nor the model, and does not depend on the counter. Final deletion = a later cut,
+// after the measurement (document missing or total 0 = nobody called).
 
-import { type NextRequest, NextResponse } from "next/server";
+import { after, type NextRequest, NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { adminDb } from "@/lib/firebase-admin";
 import {
-  fetchWebEconomicContext,
-  fetchWebLegalContext,
-  fetchWebElectoralContext,
-} from "@/lib/search/webContextFetcher";
-import type { Territorio } from "@/types/pestel.types";
+  RETIRO_COLECCION,
+  RETIRO_INTERNAL_WEB_CONTEXT,
+  MENSAJE_RETIRO_INTERNAL_WEB_CONTEXT,
+  camposContadorSimple,
+  crearLimitador,
+  cuerpoRetiro,
+} from "@/lib/centinela/pestel/retiroRuta";
 
-type ContextType = "economic" | "legal" | "electoral";
-
-interface RequestBody {
-  tipo: ContextType;
-  territorio: Territorio;
-}
+const limitador = crearLimitador(1000);
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const secret = request.headers.get("x-internal-secret");
@@ -23,40 +28,24 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  let body: RequestBody;
-  try {
-    body = (await request.json()) as RequestBody;
-  } catch {
-    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
-  }
-
-  const { tipo, territorio } = body;
-  if (!tipo || !territorio) {
-    return NextResponse.json(
-      { error: "tipo y territorio son requeridos" },
-      { status: 400 }
-    );
-  }
-
-  const VALID_TYPES: ContextType[] = ["economic", "legal", "electoral"];
-  if (!VALID_TYPES.includes(tipo)) {
-    return NextResponse.json({ error: "tipo inválido" }, { status: 400 });
-  }
-
-  try {
-    const result =
-      tipo === "economic"
-        ? await fetchWebEconomicContext(territorio)
-        : tipo === "legal"
-          ? await fetchWebLegalContext(territorio)
-          : await fetchWebElectoralContext(territorio);
-
-    return NextResponse.json(result, { status: 200 });
-  } catch (err) {
-    console.error("[web-context] Error fetching context:", err);
-    return NextResponse.json(
-      { disponible: false, indicadores: [] },
-      { status: 200 }
-    );
-  }
+  after(async () => {
+    const pendiente = limitador.registrar(false);
+    if (!pendiente) return;
+    try {
+      await adminDb
+        .collection(RETIRO_COLECCION)
+        .doc(RETIRO_INTERNAL_WEB_CONTEXT)
+        .set(
+          camposContadorSimple(pendiente, {
+            increment: (n) => FieldValue.increment(n),
+            ahora: FieldValue.serverTimestamp(),
+          }),
+          { merge: true }
+        );
+    } catch {
+      limitador.devolver(pendiente);
+      console.warn("[retiro-ruta][internal-web-context] no se pudo actualizar el contador");
+    }
+  });
+  return NextResponse.json(cuerpoRetiro(MENSAJE_RETIRO_INTERNAL_WEB_CONTEXT), { status: 410 });
 }

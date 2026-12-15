@@ -78,9 +78,10 @@ describe("frases ajustadas", () => {
   });
 });
 
-describe("un solo constructor para las dos rutas", () => {
-  it("generate-dvs y regenerate-m5 importan getDVSM5Prompt del mismo módulo", () => {
-    for (const ruta of ["../../../app/api/moddulo/f2/generate-dvs/route.ts", "../../../app/api/moddulo/f2/regenerate-m5/route.ts"]) {
+describe("un solo constructor para las rutas", () => {
+  // Ronda ABCD (26-12-15): regenerate-m5 se retiró (H-V130); queda una sola ruta que importa el constructor.
+  it("generate-dvs importa getDVSM5Prompt del mismo módulo", () => {
+    for (const ruta of ["../../../app/api/moddulo/f2/generate-dvs/route.ts"]) {
       const fuente = readFileSync(new URL(ruta, import.meta.url), "utf8");
       expect(fuente).toMatch(/getDVSM5Prompt[\s\S]{0,80}from "@\/lib\/ai\/phases\/prompts"|from "@\/lib\/ai\/phases\/prompts"[\s\S]*getDVSM5Prompt/);
       expect(fuente).not.toMatch(/function getDVSM5Prompt/);

@@ -57,6 +57,10 @@ export type AccionGuardado =
   | "volver_a_version_f2"
   // H-V112: la búsqueda autorizada del contexto electoral de la web en F2 (f2/web-context, modo «buscar»).
   | "buscar_contexto_web"
+  // Ronda ABCD: la verificación del territorio libre con fuentes de la web y la sugerencia de nivel con IA, ambas
+  // detrás de «Autorizar y …» (verificar-territorio-libre y sugerir-territorio).
+  | "verificar_territorio_libre"
+  | "sugerir_territorio"
   | "cambiar_asignacion"
   | "reconocer_sesgo"
   | "editar_exploracion"
@@ -115,6 +119,8 @@ export const GRUPO_ACCION = {
   volver_a_version: "simple",
   volver_a_version_f2: "simple",
   buscar_contexto_web: "simple",
+  verificar_territorio_libre: "simple",
+  sugerir_territorio: "simple",
   cambiar_asignacion: "simple",
   reconocer_sesgo: "simple",
   editar_exploracion: "simple",
@@ -283,6 +289,10 @@ function sujeto(accion: AccionGuardado, ctx: ContextoGuardado): string {
       return "la vuelta a la versión anterior del análisis";
     case "buscar_contexto_web":
       return "la búsqueda del contexto electoral en la web";
+    case "verificar_territorio_libre":
+      return "la verificación del territorio con fuentes de la web";
+    case "sugerir_territorio":
+      return "la sugerencia del nivel territorial con IA";
     case "cambiar_asignacion":
       return ctx.cambio ?? "el cambio de la asignación";
     case "reconocer_sesgo":
@@ -366,6 +376,10 @@ function consecuencia(accion: AccionGuardado): string {
       return "El análisis sigue como estaba.";
     case "buscar_contexto_web":
       return "No se guardó ningún contexto nuevo.";
+    case "verificar_territorio_libre":
+      return "No se guardó nada; el territorio que escribiste sigue como estaba.";
+    case "sugerir_territorio":
+      return "No se cambió nada; tu territorio sigue como lo tenías.";
     case "cambiar_asignacion":
       return "La asignación queda como estaba; inténtalo de nuevo.";
     case "reconocer_sesgo":
@@ -629,6 +643,45 @@ const TEXTOS_SIMPLES: Record<
         : r.codigo === "consulta_fallida"
           ? "No se pudo consultar el contexto electoral de la web. No se encontró ni se descartó información; puedes intentarlo de nuevo."
           : null,
+  },
+  // Ronda ABCD. Nada se guarda en ninguna de las dos (el resultado solo se muestra); una consulta que se perdió en el
+  // camino PUDO hacerse y cobrarse, así que el texto no ofrece reintentar a ciegas. Lo que el servidor CERTIFICA
+  // (503 sin servicio) dice «no se buscó nada».
+  verificar_territorio_libre: {
+    hecho: "hecho (y cobrado)",
+    verificar: "si lo intentas de nuevo se hará una búsqueda nueva y se cobrará otra vez.",
+    noEncontrado: "No se pudo verificar: el servicio no está disponible. No se verificó nada.",
+    permiso: "No tienes permiso para verificar territorios.",
+    especifico: (r) =>
+      r.status === 409 && r.codigo === "requiere_autorizacion_ia"
+        ? "La verificación del territorio necesita tu autorización. No se buscó nada; vuelve a pulsar «Verificar con asistente»."
+        : r.status === 409 && r.codigo === "no_aplica"
+          ? "La verificación con fuentes de la web solo aplica a territorios fuera de México. No se buscó nada."
+          : r.status === 400 && r.codigo === "entrada_demasiado_larga"
+            ? "Uno de los datos del territorio es demasiado largo para verificarlo. No se buscó nada."
+            : null,
+    certero: (r) =>
+      r.codigo === "servicio_no_configurado"
+        ? "No se pudo verificar el territorio: el servicio de búsqueda no está configurado. No se buscó nada; avisa al equipo de Eskemma."
+        : r.codigo === "consulta_fallida"
+          ? "No se pudo verificar el territorio. No se confirmó ni se descartó nada; puedes intentarlo de nuevo."
+          : null,
+  },
+  sugerir_territorio: {
+    hecho: "hecho (y cobrado)",
+    verificar: "si lo intentas de nuevo se hará otra consulta y se cobrará otra vez.",
+    noEncontrado: "No se pudo obtener la sugerencia: el servicio no está disponible. No se consultó nada.",
+    permiso: "No tienes permiso para pedir una sugerencia.",
+    especifico: (r) =>
+      r.status === 409 && r.codigo === "requiere_autorizacion_ia"
+        ? "La sugerencia con IA necesita tu autorización. No se consultó nada; vuelve a pulsar «Sugerir con IA»."
+        : r.status === 400 && r.codigo === "entrada_demasiado_larga"
+          ? "El nombre o la descripción son demasiado largos para sugerir con IA. No se consultó nada."
+          : null,
+    certero: (r) =>
+      r.codigo === "consulta_fallida"
+        ? "No se pudo obtener la sugerencia: el modelo de inteligencia artificial no respondió como se esperaba. La consulta pudo tener costo; elige el nivel tú o vuelve a intentarlo."
+        : null,
   },
   cambiar_asignacion: {
     hecho: "registrado",
@@ -935,7 +988,7 @@ export const TEXTO_CIERRE_F2 = {
     "No se pudo cerrar la Fase 2: el Reporte F2 es de un análisis anterior; genera y finaliza los motores del análisis actual para cerrar. La fase sigue abierta.",
 } as const;
 
-/** 409 `m1_no_aprobado` from the M1 gate (generate-dvs, regenerate-m5, approve-motor, save-draft, finalize-dvs). */
+/** 409 `m1_no_aprobado` from the M1 gate (generate-dvs, approve-motor, save-draft, finalize-dvs). */
 function textoM1NoAprobado(accion: AccionGuardado, ctx: ContextoGuardado): string | null {
   const base = "el análisis (M1) no está aprobado";
   switch (accion) {

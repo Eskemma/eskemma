@@ -1,21 +1,24 @@
 // app/api/moddulo/verificar-territorio-libre/route.ts
-// Fase 5 del rediseño de territorio (Ronda 8, 26-08-18) — "asistente
-// puntual", Escenario A (Clase B, fuera de México). A diferencia de
-// webContextFetcher.ts (los 3 tipos economic/legal/electoral se disparan
-// AUTOMÁTICO en background para alimentar el análisis PESTEL), este
-// endpoint es on-demand: lo dispara el usuario explícitamente desde
-// TerritorySelector.tsx (botón "Verificar con asistente", rama
-// !esMexico) — nunca automático, mismo criterio "nunca en silencio" de
-// todo el workstream. Reutiliza extractContextWithClaude()/
-// BraveSearchProvider directo, sin pasar por el pipeline de caché de
-// webContextFetcher.ts (ese cachea resultados de PESTEL por territorio+
-// fecha; aquí cada verificación es una consulta puntual del usuario, no
-// tiene sentido cachearla de la misma forma).
+// Fase 5 del rediseño de territorio (Ronda 8, 26-08-18) — "asistente puntual", Escenario A (Clase B, fuera de
+// México). On-demand: lo dispara la persona con el botón «Verificar con asistente» de TerritorySelector.tsx (rama
+// !esMexico). Reutiliza BraveSearchProvider y la extracción directo, sin pasar por el caché de webContextFetcher.ts.
+//
+// Ronda ABCD (26-12-15): cuesta una búsqueda de Brave y una llamada al modelo, así que exige la autorización explícita
+// de la persona (`autorizarIA === true`, el botón «Autorizar y verificar» del modal) y la comprueba ANTES de Brave y del
+// modelo. Solo aplica fuera de México (409 `no_aplica`). Una falla ya no se ve como «sin datos»: 503 sin servicio
+// de búsqueda, 502 `consulta_fallida` con su `etapa` (busqueda | modelo). Nada se guarda en ningún caso.
+// Orden: 401 → 400 (cuerpo, longitudes) → 409 no_aplica → 409 requiere_autorizacion_ia → 503 → Brave → modelo.
 
 import { type NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
 import { BraveSearchProvider } from "@/lib/search/BraveSearchProvider";
-import { extractContextWithClaude } from "@/lib/search/extractContextWithClaude";
+import { extraerContextoDetallado } from "@/lib/search/extractContextWithClaude";
+import { autorizaIA, CODIGO_REQUIERE_AUTORIZACION_IA } from "@/lib/moddulo/autorizacionIA";
+import { MENSAJE_REQUIERE_AUTORIZACION_POR_ACCION } from "@/lib/moddulo/textosAutorizacionIA";
+import { isMexico } from "@/lib/centinela/pestel/utils/country";
+import { LIMITE_TEXTO_TERRITORIO } from "@/lib/moddulo/territorioIA";
+
+const LOG = "[verificar-territorio-libre]";
 
 export async function POST(request: NextRequest) {
   const session = await getSessionFromRequest(request);
@@ -31,22 +34,54 @@ export async function POST(request: NextRequest) {
   if (!pais || (!estado && !municipio)) {
     return NextResponse.json({ error: "Falta 'pais' y al menos 'estado' o 'municipio'" }, { status: 400 });
   }
+  if ([pais, estado, municipio].some((t) => t.length > LIMITE_TEXTO_TERRITORIO)) {
+    return NextResponse.json({ error: "entrada_demasiado_larga", limite: LIMITE_TEXTO_TERRITORIO }, { status: 400 });
+  }
+  // México tiene catálogo estructurado: la verificación con la web solo es para territorios libres de otros países.
+  // UNA sola definición de «es México» en todo el sistema: `isMexico` (la misma de HV112 y de generate-m1-express). `pais`
+  // llega ya recortado y no vacío (400 arriba), así que el atajo «vacío = México» de `isMexico` no puede ocurrir aquí.
+  if (isMexico(pais)) {
+    return NextResponse.json({ error: "no_aplica" }, { status: 409 });
+  }
+
+  // The authorization goes BEFORE the Brave key, Brave and the model: without it nothing is read or paid.
+  if (!autorizaIA(body?.autorizarIA)) {
+    console.log(`${LOG} autorizado=no`);
+    return NextResponse.json(
+      { error: CODIGO_REQUIERE_AUTORIZACION_IA, mensaje: MENSAJE_REQUIERE_AUTORIZACION_POR_ACCION.verificar_territorio_libre },
+      { status: 409 }
+    );
+  }
 
   const apiKey = process.env.BRAVE_SEARCH_API_KEY;
   if (!apiKey) {
-    return NextResponse.json({ disponible: false, indicadores: [] }, { status: 200 });
+    console.log(`${LOG} estado=servicio_no_configurado`);
+    return NextResponse.json(
+      { error: "servicio_no_configurado", mensaje: "El servicio de búsqueda no está configurado. No se buscó nada." },
+      { status: 503 }
+    );
   }
 
   const query = [municipio, estado, pais, "división administrativa"].filter(Boolean).join(", ");
 
   try {
-    const provider = new BraveSearchProvider(apiKey);
-    const results = await provider.search(query, { count: 6 });
-    const extracted = await extractContextWithClaude(results, "geographic");
-    return NextResponse.json(extracted);
+    const busqueda = await new BraveSearchProvider(apiKey).buscarDetallado(query, { count: 6 });
+    if (!busqueda.ok) {
+      const motivo = busqueda.causa === "http" ? `http_${busqueda.status ?? "desconocido"}` : busqueda.causa;
+      console.log(`${LOG} estado=consulta_fallida etapa=busqueda motivo=${motivo}`);
+      return NextResponse.json({ error: "consulta_fallida", etapa: "busqueda" }, { status: 502 });
+    }
+    const ext = await extraerContextoDetallado(busqueda.resultados, "geographic");
+    if (!ext.ok) {
+      console.log(`${LOG} estado=consulta_fallida etapa=modelo motivo=${ext.motivo}`);
+      return NextResponse.json({ error: "consulta_fallida", etapa: "modelo" }, { status: 502 });
+    }
+    console.log(`${LOG} estado=${ext.resultado.disponible ? "encontrado" : "sin_resultados"}`);
+    return NextResponse.json(ext.resultado);
   } catch (err) {
-    console.error("[verificar-territorio-libre] error", err);
-    // Nunca fabricar una confirmación — degradar explícito.
-    return NextResponse.json({ disponible: false, indicadores: [] }, { status: 200 });
+    console.log(`${LOG} estado=consulta_fallida etapa=desconocida motivo=excepcion`);
+    console.error(`${LOG} error`, err instanceof Error ? err.message : err);
+    // Nunca fabricar una confirmación.
+    return NextResponse.json({ error: "consulta_fallida", etapa: "desconocida" }, { status: 502 });
   }
 }

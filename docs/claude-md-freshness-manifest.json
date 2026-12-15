@@ -63,7 +63,6 @@
         "app/api/moddulo/f2/m1-approve",
         "app/api/moddulo/f2/m1-reopen",
         "app/api/moddulo/f2/generate-dvs",
-        "app/api/moddulo/f2/regenerate-m5",
         "app/api/moddulo/f2/finalize-dvs",
         "app/api/moddulo/f2/approve-motor",
         "app/api/moddulo/f2/save-draft",
@@ -129,6 +128,17 @@
       "paths": [
         "app/api/moddulo/f2/web-context",
         "lib/search"
+      ]
+    },
+    {
+      "id": "ayudas-ia-territorio",
+      "anchor": "ayudas con IA del formulario de territorio bajo autorización",
+      "description": "Sección C4C-ABCD (dentro de «Historial unificado»): contrato de POST /api/moddulo/verificar-territorio-libre y /api/moddulo/sugerir-territorio (autorizarIA antes de Brave y del modelo, 409 no_aplica para México, topes de entrada, 502 con etapa y motivo), el botón «Sugerir con IA» y el modal de TerritorySelector, y territorioIA.ts. Agregada 26-12-15. NO citar la frase del ancla en otras líneas de CLAUDE.md (el ancla debe coincidir con exactamente 1 línea).",
+      "paths": [
+        "app/api/moddulo/verificar-territorio-libre",
+        "app/api/moddulo/sugerir-territorio",
+        "app/components/shared/TerritorySelector.tsx",
+        "lib/moddulo/territorioIA.ts"
       ]
     }
   ]

@@ -4,7 +4,7 @@
 // texts (`textosModalM1.ts`, verified in 0b-3); they move here when ModalM1 migrates to the common modal.
 // The texts are PROVISIONAL until Raúl sees them in a capture.
 
-export type AccionAutorizacionIA = "contexto_electoral_web";
+export type AccionAutorizacionIA = "contexto_electoral_web" | "verificar_territorio_libre" | "sugerir_territorio";
 
 export interface TextosModalAutorizacionIA {
   titulo: string;
@@ -13,13 +13,45 @@ export interface TextosModalAutorizacionIA {
   cancelar: string;
 }
 
-export function textosModalAutorizacionIA(accion: AccionAutorizacionIA, ctx: { territorio: string }): TextosModalAutorizacionIA {
+/** `territorio` is the label of the territory (web actions); `avisos` are extra paragraphs the caller must say (for
+ *  example that the input will be cut to the limit: never in silence). */
+export interface ContextoTextosModal {
+  territorio?: string;
+  avisos?: string[];
+}
+
+export function textosModalAutorizacionIA(accion: AccionAutorizacionIA, ctx: ContextoTextosModal = {}): TextosModalAutorizacionIA {
+  const avisos = ctx.avisos ?? [];
   switch (accion) {
+    case "verificar_territorio_libre":
+      // What is saved (checked in TerritorySelector): NOTHING. The result is only shown under the button as a
+      // reference; it does not change what the person typed, is not written to the project and is not reused.
+      return {
+        titulo: "Verificar el territorio con fuentes de la web",
+        parrafos: [
+          `Se buscará en la web información sobre ${ctx.territorio ?? "este territorio"} y un modelo de inteligencia artificial extraerá los datos para confirmar su división administrativa.`,
+          "Cada verificación tiene un costo. El resultado se muestra aquí como referencia: no cambia el territorio que escribiste, no se guarda en tu proyecto y no se reutiliza en otra consulta.",
+          ...avisos,
+        ],
+        confirmar: "Autorizar y verificar",
+        cancelar: "Cancelar",
+      };
+    case "sugerir_territorio":
+      return {
+        titulo: "Sugerir el nivel territorial con IA",
+        parrafos: [
+          "Un modelo de inteligencia artificial leerá el nombre y la descripción de tu proyecto para sugerir su nivel territorial. No busca en la web y solo usa lo que ya escribiste.",
+          "Cada sugerencia tiene un costo pequeño. Si la aplicas, puedes cambiar el nivel después; no se guarda hasta que continúes con el formulario.",
+          ...avisos,
+        ],
+        confirmar: "Autorizar y sugerir",
+        cancelar: "Cancelar",
+      };
     case "contexto_electoral_web":
       return {
         titulo: "Buscar contexto electoral en la web",
         parrafos: [
-          `Se buscará en la web información electoral de ${ctx.territorio} y un modelo de inteligencia artificial extraerá los datos.`,
+          `Se buscará en la web información electoral de ${ctx.territorio ?? "este territorio"} y un modelo de inteligencia artificial extraerá los datos.`,
           "Cada búsqueda tiene un costo. Si hay una consulta reciente guardada, se usa esa y no se vuelve a buscar.",
         ],
         confirmar: "Autorizar y buscar",
@@ -32,4 +64,8 @@ export function textosModalAutorizacionIA(accion: AccionAutorizacionIA, ctx: { t
 export const MENSAJE_REQUIERE_AUTORIZACION_POR_ACCION: Record<AccionAutorizacionIA, string> = {
   contexto_electoral_web:
     "La búsqueda del contexto electoral en la web necesita tu autorización. No se buscó nada; vuelve a pulsar «Buscar contexto electoral».",
+  verificar_territorio_libre:
+    "La verificación del territorio necesita tu autorización. No se buscó nada; vuelve a pulsar «Verificar con asistente».",
+  sugerir_territorio:
+    "La sugerencia con IA necesita tu autorización. No se consultó nada; vuelve a pulsar «Sugerir con IA».",
 };
