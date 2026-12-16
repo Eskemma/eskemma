@@ -5,11 +5,16 @@ import { MENSAJE_REQUIERE_AUTORIZACION_POR_ACCION, textosModalAutorizacionIA, ty
 const ACCIONES: AccionAutorizacionIA[] = ["contexto_electoral_web", "verificar_territorio_libre", "sugerir_territorio"];
 
 describe("textosModalAutorizacionIA — ronda ABCD", () => {
-  it("verificar: nombra el territorio, dice qué se guarda (nada) y el costo", () => {
+  it("verificar: nombra el territorio, dice para qué sirve (sin prometer lo que a veces no ocurre), qué se guarda (nada) y el costo", () => {
     const t = textosModalAutorizacionIA("verificar_territorio_libre", { territorio: "Providencia, Chile" });
     expect(t.titulo).toBe("Verificar el territorio con fuentes de la web");
     expect(t.parrafos[0]).toContain("Providencia, Chile");
     const todo = t.parrafos.join(" ");
+    expect(t.parrafos).toHaveLength(3);
+    expect(todo).toMatch(/si el territorio que escribiste existe y cómo se llama oficialmente/);
+    expect(todo).toMatch(/si lo encuentra, el nombre con un enlace a la fuente/);
+    expect(todo).toMatch(/tú decides si corriges lo que escribiste/);
+    expect(todo).not.toMatch(/confirmar su división administrativa/);
     expect(todo).toMatch(/no cambia el territorio que escribiste/);
     expect(todo).toMatch(/no se guarda en tu proyecto/);
     expect(todo).toMatch(/Cada verificación tiene un costo/);

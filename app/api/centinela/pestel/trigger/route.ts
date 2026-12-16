@@ -8,6 +8,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
 import { adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { isMexico } from "@/lib/centinela/pestel/utils/country";
 import {
   buildSefixContext,
   type SefixResultadoNorm,
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
   // 1. Fetch 4-priority Sefix electoral datasets for the P dimension (best-effort)
   const projectData = projectSnap.data();
   const territorio = projectData?.territorio as
-    | { estado?: string; nivel?: string }
+    | { estado?: string; nivel?: string; pais?: string }
     | undefined;
   const tipoProyecto = (projectData?.tipo as string) ?? "ciudadano";
   const estadoNombre = territorio?.estado ?? null;
@@ -57,14 +58,19 @@ export async function POST(request: NextRequest) {
     padron: unknown;
   } | null = null;
 
-  const sefixContext = await buildSefixContext({
-    tipoProyecto,
-    estadoNombre,
-    nivelTerritorial,
-  }).catch((e) => {
-    console.warn("[trigger] buildSefixContext failed:", e);
-    return null;
-  });
+  // H-V137 — Sefix is Mexican electoral data: only built when the country is México (empty = México, same
+  // single definition as the rest of the system). Outside México a nacional project used to receive the
+  // Mexican padrón, and a state typed with a Mexican state's name would receive that state's results.
+  const sefixContext = isMexico(territorio?.pais)
+    ? await buildSefixContext({
+        tipoProyecto,
+        estadoNombre,
+        nivelTerritorial,
+      }).catch((e) => {
+        console.warn("[trigger] buildSefixContext failed:", e);
+        return null;
+      })
+    : null;
 
   if (sefixContext) {
     sefixData = sefixContext;

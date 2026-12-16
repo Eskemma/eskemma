@@ -26,11 +26,15 @@ export function textosModalAutorizacionIA(accion: AccionAutorizacionIA, ctx: Con
     case "verificar_territorio_libre":
       // What is saved (checked in TerritorySelector): NOTHING. The result is only shown under the button as a
       // reference; it does not change what the person typed, is not written to the project and is not reused.
+      // Camino A (26-12-15): the text says what the check is FOR and does not promise a result that does not
+      // always happen («no se pudo verificar con fuentes confiables»). While «C» (save the check with its source)
+      // does not exist, it must not promise that it is saved or reused.
       return {
         titulo: "Verificar el territorio con fuentes de la web",
         parrafos: [
-          `Se buscará en la web información sobre ${ctx.territorio ?? "este territorio"} y un modelo de inteligencia artificial extraerá los datos para confirmar su división administrativa.`,
-          "Cada verificación tiene un costo. El resultado se muestra aquí como referencia: no cambia el territorio que escribiste, no se guarda en tu proyecto y no se reutiliza en otra consulta.",
+          `Se buscará en la web información sobre ${ctx.territorio ?? "este territorio"} y un modelo de inteligencia artificial extraerá los datos.`,
+          "Sirve para comprobar si el territorio que escribiste existe y cómo se llama oficialmente: te muestra, si lo encuentra, el nombre con un enlace a la fuente, y tú decides si corriges lo que escribiste.",
+          "Cada verificación tiene un costo. Por ahora el resultado solo se muestra aquí: no cambia el territorio que escribiste, no se guarda en tu proyecto y no se reutiliza en otra consulta.",
           ...avisos,
         ],
         confirmar: "Autorizar y verificar",
