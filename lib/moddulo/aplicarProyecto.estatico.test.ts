@@ -26,6 +26,8 @@ const SECUENCIA_ORIGINAL_F23FC0D = [
   "fetch", "setPestPendienteId", "setPestlVia", "setPestCurrentStage", "setPendienteArchivado", "setPestStageLoading",
   "setShowLanding", "setPhaseStatusF1",
 ];
+/** H-V140: el montaje agrega dos llamadas AL FINAL (historial del chat y bandera de listo); el resto sigue idéntico a f23fc0d. */
+const SECUENCIA_VIGENTE = [...SECUENCIA_ORIGINAL_F23FC0D, "setChatMessages", "setChatListo"];
 
 let funcion: ts.FunctionDeclaration | undefined;
 const estadosDelComponente = new Set<string>();
@@ -95,10 +97,12 @@ describe("aplicarProyecto existe y la página lo usa por una sola ref", () => {
 describe("1. el montaje ejecuta las mismas llamadas, en el mismo orden, que el cuerpo original", () => {
   it("fuera del bloque exclusivo de recarga la secuencia es EXACTAMENTE la de f23fc0d (set*, m1.aplicarGet, aplicarNotaOrigen, fetch)", () => {
     const delMontaje = llamadas.filter((l) => !bajoRecarga(l)).map((l) => l.nombre);
-    expect(delMontaje).toEqual(SECUENCIA_ORIGINAL_F23FC0D);
+    expect(delMontaje).toEqual(SECUENCIA_VIGENTE);
   });
   it("la secuencia congelada tiene 47 llamadas (si cambia, alguien editó la prueba, no el código)", () => {
     expect(SECUENCIA_ORIGINAL_F23FC0D).toHaveLength(47);
+    expect(SECUENCIA_VIGENTE).toHaveLength(49);
+    expect(SECUENCIA_VIGENTE.slice(0, 47)).toEqual(SECUENCIA_ORIGINAL_F23FC0D);
   });
 });
 

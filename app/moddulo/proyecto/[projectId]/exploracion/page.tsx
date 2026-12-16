@@ -11,6 +11,7 @@ import { CODIGO_HISTORIAL_NO_CONFIRMADO,
   type RespuestaGuardado,
 } from "@/lib/moddulo/guardadoHonesto";
 import { leerRespuestaGuardado } from "@/lib/moddulo/leerRespuestaGuardado";
+import { mensajesVisiblesDelHistorial } from "@/lib/moddulo/chatHistorialVisible";
 import { dimensionEditada, aFecha, elegirMapaParaCriterios } from "@/lib/moddulo/m1Aprobacion";
 import { requiereConfirmacionM1, type EstadoParaImpactoM1 } from "@/lib/moddulo/impactoM1";
 import { LIMITE_ABORTAR_S, MENSAJE_ESPERA_EXCEDIDA } from "@/lib/moddulo/esperaMotores";
@@ -257,7 +258,10 @@ export default function ExploracionPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
+  // H-V140: `chatMessages` es la fuente VIVA del chat (inicia con lo persistido y `onMessagesChange` lo mantiene al día): el chat
+  // se desmonta al alternar de vista (mapa, edición, error) y debe volver a montar con ESTO, no con una foto del montaje.
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatListo, setChatListo] = useState(false);
   const [propagationWarning, setPropagationWarning] = useState<PhaseId[]>([]);
   const [mobileTab, setMobileTab] = useState<"chat" | "form">("chat");
   const [sefixData, setSefixData] = useState<SefixData | null>(null);
@@ -555,6 +559,10 @@ export default function ExploracionPage() {
     // Track F1 status for the F2 landing banner
     const f1Status = p.phases?.proposito?.status as string | undefined;
     if (montaje && f1Status) setPhaseStatusF1(f1Status);
+    // H-V140 — historial persistido del chat de F2 (solo al montar: «volver» no toca `chatHistory`, y en recarga el chat sigue
+    // montado con su estado vivo). Va al final: el montaje del chat espera a `chatListo`.
+    if (montaje) setChatMessages(mensajesVisiblesDelHistorial(p.phases?.exploracion?.chatHistory));
+    if (montaje) setChatListo(true);
     // Tras «Volver»: la pantalla sale de la vista de edición/reporte igual que al reabrir el M1 (el M1 queda sin aprobar).
     if (!montaje) alReabrirRef.current();
   }
@@ -580,7 +588,7 @@ export default function ExploracionPage() {
       })
       .then((data) => aplicarProyectoRef.current(data, "montaje"))
       .catch((err) => console.error("[exploracion] fetch error:", err))
-      .finally(() => setIsLoaded(true));
+      .finally(() => { setChatListo(true); setIsLoaded(true); }); // H-V140: si la carga falla el chat monta igual (saludo)
   }, [projectId]);
 
   // C4c-2b — tras «Volver a esta versión» (el panel «Historial» vive en el layout y AVISA con un evento) se vuelve a leer el
@@ -2637,9 +2645,15 @@ export default function ExploracionPage() {
           /* Estado A — chat (sin mapaPESTEL o en modo edición) */
           ) : (
             <div className="flex-1 flex flex-col overflow-hidden gap-3">
+              {!chatListo ? (
+                <div role="status" className="flex-1 flex items-center justify-center text-sm text-red-eske-60 dark:text-red-eske-10">
+                  Cargando conversación…
+                </div>
+              ) : (
               <ModduloChat
                 phaseId="exploracion"
                 projectId={projectId}
+                initialMessages={chatMessages}
                 currentFormData={currentFormData}
                 xpctoContext={xpctoContext}
                 onDataExtracted={handleDataExtracted}
@@ -2647,6 +2661,7 @@ export default function ExploracionPage() {
                 className="flex-1 overflow-hidden"
                 renderAfterWelcome={null}
               />
+              )}
               {/* Botón PESTEL — posición inferior */}
               {(dvs === null || pestlVia === "pestel") && mode !== "editing" && (
                 <div className="shrink-0 flex justify-end">

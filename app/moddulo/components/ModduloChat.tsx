@@ -9,6 +9,7 @@ import { uploadMedia } from "@/firebase/storageUtils";
 import { useAuth } from "@/context/AuthContext";
 import type { ChatMessage, PhaseId, ChatAttachment } from "@/types/moddulo.types";
 import { estadoLongitudMensaje, quitarBloquesJson } from "@/lib/moddulo/chatContexto";
+import { sinBloquesJsonVisibles } from "@/lib/moddulo/chatHistorialVisible";
 
 interface ModduloChatProps {
   phaseId: PhaseId;
@@ -37,7 +38,7 @@ export default function ModduloChat({
   renderAfterWelcome,
 }: ModduloChatProps) {
   const { user } = useAuth();
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => sinBloquesJsonVisibles(initialMessages)); // H-V140: nunca se ven bloques JSON, tampoco en lo cargado
 
   // Notificar al padre cuando cambian los mensajes
   useEffect(() => {

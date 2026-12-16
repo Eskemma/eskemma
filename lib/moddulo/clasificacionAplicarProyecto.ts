@@ -43,6 +43,9 @@ export const SALTAR_AL_RECARGAR = [
   "setShowLanding",
   "setShowReporte",
   "setPhaseStatusF1",
+  // H-V140: el historial del chat se carga solo al montar; «volver» no toca `chatHistory` y el chat sigue montado con su estado vivo.
+  "setChatMessages",
+  "setChatListo",
 ] as const;
 
 /**
