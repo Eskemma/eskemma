@@ -60,10 +60,10 @@ describe("FilaHistorial.motivo", () => {
     expect(por.get(5)).toBe("desvinculacion");
   });
 
-  it("0 lecturas extra: el costo sigue siendo el de siempre (proyecto + manifiesto + los eventos de la página)", async () => {
+  it("el motivo no cuesta lecturas: solo proyecto + manifiesto + eventos, más la versión leída para el botón por origen (0b-4b)", async () => {
     sembrar([evento(1, { motivo: "aprobacion" }), evento(2, { motivo: "desvinculacion" }), evento(3)]);
     await leer();
-    expect(db.contadores()).toEqual({ lecturas: 1 + 1 + 3, escrituras: 0, borrados: 0 });
+    expect(db.contadores()).toEqual({ lecturas: 1 + 1 + 3 + 1, escrituras: 0, borrados: 0 });
   });
 
   it("H-V108 de punta a punta: la fila de DESVINCULACIÓN que lee el lector NO lleva botón y las demás sí", async () => {

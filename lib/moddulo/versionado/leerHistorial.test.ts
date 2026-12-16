@@ -141,7 +141,8 @@ describe("vigente por MANIFIESTO (nunca por el estado de la versión)", () => {
     // Una versión es «vigente» solo si es la que nombra el manifiesto.
     expect(r.filas.map((f) => f.artefactos[0].vigente)).toEqual([true, false, false]);
     // 1 proyecto + 1 manifiesto + 3 eventos: las versiones no se leen.
-    expect(db.contadores().lecturas).toBe(5);
+    // 0b-4b (H-V121): proyecto + manifiesto + 3 eventos + 2 versiones leídas para decidir el botón por origen (u1 puede volver).
+    expect(db.contadores().lecturas).toBe(7);
   });
 
   it("orden por número de revisión descendente, nunca por fecha (una fecha ausente no lo cambia)", async () => {
@@ -212,10 +213,12 @@ describe("paginación por `revisionN` con costo fijo", () => {
 });
 
 describe("costo medido con los contadores del mock (observación 1)", () => {
+  // 0b-4b: se mide con un rol que NO puede volver (analista, u3): ese costo sigue siendo el de siempre. Lo que cuesta quien
+  // sí puede volver en la Fase 2 (+1 lectura por versión que mostraría el botón) está en leerHistorial.origen.test.ts.
   it.each([20, 100, 500])("%i acciones por fase: la 1.ª página cuesta 22 lecturas y 0 escrituras", async (acciones) => {
     sembrar({ n: acciones });
     const antes = JSON.stringify(db.snapshot());
-    const r = await ok();
+    const r = await ok({ uid: "u3" });
     expect(r.filas).toHaveLength(20);
     expect(db.contadores()).toEqual({ lecturas: 22, escrituras: 0, borrados: 0 });
     expect(JSON.stringify(db.snapshot())).toBe(antes); // ni `lastAccessedAt` ni nada cambió
@@ -229,7 +232,7 @@ describe("costo medido con los contadores del mock (observación 1)", () => {
     let filas = 0;
     do {
       db.reset(db.snapshot());
-      const r = await ok({ cursor });
+      const r = await ok({ uid: "u3", cursor });
       lecturas += db.contadores().lecturas;
       filas += r.filas.length;
       paginas++;
@@ -242,7 +245,7 @@ describe("costo medido con los contadores del mock (observación 1)", () => {
 
   it("la lectura del manifiesto cuesta 1 sin importar cuántas acciones hay (no crece con ellas)", async () => {
     sembrar({ n: 500 });
-    await ok({ limite: 1 });
+    await ok({ uid: "u3", limite: 1 });
     expect(db.contadores().lecturas).toBe(3); // proyecto + manifiesto + 1 evento
   });
 });
@@ -314,7 +317,8 @@ describe("retención parcial (versiones podadas)", () => {
     expect(r.filas[2].artefactos[0].recuperable).toBe("no");
     expect(r.avisos.map((a) => a.codigo)).toContain("retencion_parcial");
     // Sin lecturas extra: la lista `retenidas` del manifiesto vigente basta.
-    expect(db.contadores().lecturas).toBe(1 + 1 + 3);
+    // Sin lecturas extra por la retención (la lista `retenidas` basta); 0b-4b: +1 versión leída para el botón por origen.
+    expect(db.contadores().lecturas).toBe(1 + 1 + 3 + 1);
   });
   it("evento con dos artefactos de los que solo uno se conserva → parcial", async () => {
     sembrar({

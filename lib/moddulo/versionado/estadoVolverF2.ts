@@ -113,6 +113,7 @@ export function destinosVolverF2DeFila(fila: FilaHistorial, puedeVolver: boolean
   for (const a of fila.artefactos) {
     if (a.nombre !== NOMBRE_ARTEFACTO_F2_M1) continue;
     if (a.vigente || a.recuperable !== "completo" || !a.versionId) continue;
+    if (a.origenRechazo) continue; // H-V121: el servidor la rechazaría por su origen; la fila dice por qué
     out.push({ versionId: a.versionId, artefacto: a });
   }
   return out;

@@ -6,7 +6,7 @@ exports[`lector sin cambios (exploracion) > filas, claves de la respuesta y lect
   "contadores": {
     "borrados": 0,
     "escrituras": 0,
-    "lecturas": 4,
+    "lecturas": 6,
   },
   "faltantes": [],
   "faltantesTotal": 0,

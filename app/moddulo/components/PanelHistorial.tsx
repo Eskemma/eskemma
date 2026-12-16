@@ -17,7 +17,7 @@ import {
   ariaBotonVolverF2, claveBotonPreviaF2, claveBotonVolverF2, destinosVolverF2DeFila, TEXTOS_VISTA_VOLVER_F2, type EstadoVolverF2, type ObjetivoVolverF2,
 } from "@/lib/moddulo/versionado/estadoVolverF2";
 import { formatearFechaFila } from "@/lib/moddulo/versionado/textosHistorial";
-import { destinoPreviaF2, marcasDeFilaF2, notaVersion1F2, rotuloVersionF2, TEXTO_BOTON_PREVIA, versionDeFilaF2 } from "@/lib/moddulo/versionado/textosHistorialF2";
+import { destinoPreviaF2, marcasDeFilaF2, notaSinBotonOrigenF2, notaVersion1F2, rotuloVersionF2, TEXTO_BOTON_PREVIA, versionDeFilaF2 } from "@/lib/moddulo/versionado/textosHistorialF2";
 import { BOTON, CAJA_AVISO, CAJA_ERROR, ENFOCABLES, FOCO, SECUNDARIO, TEXTO_PROCESO } from "./estilosPanel";
 import VistaVolver from "./VistaVolver";
 import VistaVolverF2 from "./VistaVolverF2";
@@ -286,6 +286,7 @@ export default function PanelHistorial({ fase, estado, onCerrar, onActualizar, o
                         {TEXTOS_VISTA_VOLVER.botonFila}
                       </button>
                     ))}
+                    {fase === "exploracion" && puedeVolverF2 && notaSinBotonOrigenF2(f) && <p className={`mt-2 text-sm ${SECUNDARIO}`}>{notaSinBotonOrigenF2(f)}</p>}
                     {puedeVolverF2 && volverF2 && destinosVolverF2DeFila(f, puedeVolverF2).map((d) => (
                       <button
                         key={d.artefacto.nombre}

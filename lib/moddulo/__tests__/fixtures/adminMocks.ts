@@ -392,7 +392,22 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
               data: () => {
                 const full = snap.data() as Record<string, unknown> | undefined;
                 if (!full) return full;
-                return Object.fromEntries(mascara.filter((c) => c in full).map((c) => [c, full[c]]));
+                // 0b-4b (aditivo): una ruta con puntos («contenido.kind») devuelve solo esa rama anidada, como Firestore.
+                const out: Record<string, unknown> = {};
+                for (const campo of mascara) {
+                  const partes = campo.split(".");
+                  let origen: unknown = full;
+                  for (const parte of partes) {
+                    origen = origen !== null && typeof origen === "object" ? (origen as Record<string, unknown>)[parte] : undefined;
+                  }
+                  if (origen === undefined) continue;
+                  let destino = out;
+                  partes.slice(0, -1).forEach((parte) => {
+                    destino = (destino[parte] ??= {}) as Record<string, unknown>;
+                  });
+                  destino[partes[partes.length - 1]] = origen;
+                }
+                return out;
               },
             }
           : snap

@@ -38,6 +38,7 @@ import { enAIso } from "./artefactosF2";
 import { detectarDeriva } from "./derivaVivo";
 import { puedeVerDetalleHistorial, puedeVerPanelHistorial, puedeVolverAVersion } from "./visibilidadHistorial";
 import { TEXTO_AVISO, detalleEnTexto, etiquetaArtefacto, textoQuien, tituloAccion } from "./textosHistorial";
+import { leerRechazosOrigenF2 } from "./origenVersionesF2";
 import { decidirPreviaF2, detalleF2, quienF2, tituloF2, versionDeFilaF2 } from "./textosHistorialF2";
 import type { CollaboratorRole } from "@/types/moddulo.types";
 
@@ -126,7 +127,8 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
   }
   const existentes = versionesExistentes(manifiesto);
   // 2c-2a: del documento ya leído (0 lecturas extra).
-  const vinculoPestel = ((phases?.exploracion as Doc | undefined)?.linkedSource as Doc | undefined)?.kind === "T22";
+  const linkedSourceActual = (phases?.exploracion as Doc | undefined)?.linkedSource as Doc | undefined;
+  const vinculoPestel = linkedSourceActual?.kind === "T22";
 
   // 3) Una página de eventos (índice compuesto fase ASC + revisionN DESC; el cursor es revisionN).
   let consulta = refProyecto.collection("eventos").where("fase", "==", fase).orderBy("revisionN", "desc");
@@ -216,6 +218,40 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
       posteriorALaLectura: posterior,
       recuperable: recuperabilidadDeEvento(idsDelEvento, existentes),
     });
+  }
+
+  // H-V121 (0b-4b): en la Fase 2 y solo si la persona puede volver, se comprueba el ORIGEN de las versiones que mostrarían el
+  // botón (una `getAll` con máscara de campos, sin el mapa; hasta una lectura por versión de la página). Ante la duda no se
+  // marca nada: el servidor decide al pulsar.
+  if (fase === "exploracion" && puedeVolverAVersion(rol)) {
+    const candidatas: string[] = [];
+    for (const f of filas) {
+      if (f.posteriorALaLectura) continue;
+      if (f.motivo !== "desvinculacion" && f.motivo !== "vinculo_sin_analisis") {
+        for (const a of f.artefactos) {
+          if (a.nombre === "f2M1" && !a.vigente && a.recuperable === "completo" && a.versionId) candidatas.push(a.versionId);
+        }
+      }
+      if (f.previa?.estado === "disponible") candidatas.push(f.previa.versionId);
+    }
+    if (candidatas.length > 0) {
+      const rechazos = await leerRechazosOrigenF2(
+        db,
+        (id) => refProyecto.collection("versiones").doc(id),
+        candidatas,
+        linkedSourceActual as never,
+      );
+      for (const f of filas) {
+        for (const a of f.artefactos) {
+          const r = a.versionId ? rechazos.get(a.versionId) : undefined;
+          if (a.nombre === "f2M1" && !a.vigente && r) a.origenRechazo = r;
+        }
+        if (f.previa?.estado === "disponible") {
+          const r = rechazos.get(f.previa.versionId);
+          if (r) f.previa = { ...f.previa, origenRechazo: r };
+        }
+      }
+    }
   }
 
   // 5) Continuidad: contador del puntero vs eventos obtenidos.

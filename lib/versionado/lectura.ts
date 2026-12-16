@@ -37,10 +37,24 @@ export type CodigoAviso =
   | "retencion_parcial" // algunas versiones ya no se conservan
   | "cambio_durante_lectura"; // un cambio ocurrió entre la lectura del proyecto y la de los eventos
 
+/**
+ * H-V121 (0b-4b) — por qué el servidor rechazaría «volver» a una versión del análisis de la Fase 2 por su ORIGEN o por estar
+ * incompleta. Lo calcula el lector leyendo esa versión con una máscara de campos (nunca un contenido completo).
+ */
+export type RechazoOrigenVolver =
+  | "origen_distinto"
+  | "sin_origen"
+  | "pestel_vs_express"
+  | "express_vs_pestel"
+  | "sin_vinculo"
+  | "version_no_restaurable";
+
 export interface ArtefactoDeFila {
   nombre: string;
   etiqueta: string;
   versionId: string | null;
+  /** Solo Fase 2 y solo si el lector pudo comprobarlo: la versión NO se puede recuperar hoy por este motivo (sin botón). */
+  origenRechazo?: RechazoOrigenVolver;
   /** Esta versión es hoy la vigente de ese artefacto (según el manifiesto vigente). */
   vigente: boolean;
   recuperable: Recuperable;
@@ -77,7 +91,7 @@ export interface FilaHistorial {
 
 /** Qué se puede decir de la versión anterior al historial (la «previa» del primer registro). */
 export type PreviaDeFila =
-  | { estado: "disponible"; versionId: string }
+  | { estado: "disponible"; versionId: string; origenRechazo?: RechazoOrigenVolver }
   | { estado: "no_conservada" }
   | { estado: "sin_vinculo" };
 

@@ -12,11 +12,15 @@ describe("textosModalAutorizacionIA — ronda ABCD", () => {
     const todo = t.parrafos.join(" ");
     expect(t.parrafos).toHaveLength(3);
     expect(todo).toMatch(/si el territorio que escribiste existe y cómo se llama oficialmente/);
-    expect(todo).toMatch(/si lo encuentra, el nombre con un enlace a la fuente/);
+    expect(todo).toMatch(/Si lo encuentra, te muestra el nombre con un enlace a la fuente/);
     expect(todo).toMatch(/tú decides si corriges lo que escribiste/);
     expect(todo).not.toMatch(/confirmar su división administrativa/);
-    expect(todo).toMatch(/no cambia el territorio que escribiste/);
-    expect(todo).toMatch(/no se guarda en tu proyecto/);
+    expect(todo).toMatch(/si encuentra una fuente/);
+    expect(todo).toMatch(/puedes corregirlo antes de continuar/);
+    expect(todo).toMatch(/el nombre exacto/);
+    expect(todo).toMatch(/no cambia lo que escribiste ni se guarda en tu proyecto/);
+    expect(todo).not.toMatch(/no se reutiliza/);
+    expect(todo).not.toMatch(/créditos/);
     expect(todo).toMatch(/Cada verificación tiene un costo/);
     expect(t.confirmar).toBe("Autorizar y verificar");
     expect(t.cancelar).toBe("Cancelar");

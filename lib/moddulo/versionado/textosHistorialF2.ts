@@ -2,7 +2,7 @@
 // `textosHistorial.ts`, que no se toca: el lector y el panel eligen estas funciones solo cuando la fase es `exploracion`.
 // Todo se calcula con datos que el lector ya tiene (0 lecturas extra) y se aplica al LEER: el historial guardado no cambia.
 
-import type { FilaHistorial, PreviaDeFila } from "@/lib/versionado/lectura";
+import type { FilaHistorial, PreviaDeFila, RechazoOrigenVolver } from "@/lib/versionado/lectura";
 import { marcasDeFila, type MarcaFila } from "./estadoPanelHistorial";
 import { TEXTO_SIN_AUTORIA, detalleEnTexto } from "./textosHistorial";
 import { versionDeIdF2 } from "./textosVolverF2";
@@ -134,13 +134,40 @@ export function decidirPreviaF2(a: {
   return { estado: "disponible", versionId: a.previaId };
 }
 
+/**
+ * H-V121 (0b-4b) — por qué no hay botón de «Volver» aunque la versión se conserva: el servidor la rechazaría por su origen.
+ * Frases en lenguaje cotidiano (PROVISIONALES); se completan con «No se puede volver a esta versión: …» o «…a ella: …».
+ */
+export const MOTIVO_SIN_BOTON_ORIGEN: Record<RechazoOrigenVolver, string> = {
+  origen_distinto:
+    "viene de otro análisis de PESTEL, la app del Hub Centinela, distinto al que tiene el proyecto ahora. Para volver, vincula primero ese mismo análisis.",
+  sin_origen: "viene de un análisis de PESTEL guardado antes de que el sistema registrara de dónde provenía.",
+  pestel_vs_express:
+    "viene de un análisis de PESTEL y el proyecto ahora tiene un análisis del flujo express de Moddulo. Para volver, vincula de nuevo ese mismo análisis.",
+  express_vs_pestel:
+    "viene del flujo express de Moddulo y el proyecto está vinculado a un análisis de PESTEL. Para volver, desvincula primero ese análisis.",
+  sin_vinculo:
+    "viene de un análisis de PESTEL y el proyecto ya no está vinculado. Para volver, vincula de nuevo ese mismo análisis.",
+  version_no_restaurable: "se guardó incompleta.",
+};
+
+/** Nota de la fila cuando su versión del análisis no se puede recuperar por su origen (sin botón); null si no aplica. */
+export function notaSinBotonOrigenF2(fila: Pick<FilaHistorial, "artefactos">): string | null {
+  const a = fila.artefactos.find((x) => x.nombre === "f2M1" && !x.vigente && x.origenRechazo);
+  return a?.origenRechazo ? `No se puede volver a esta versión: ${MOTIVO_SIN_BOTON_ORIGEN[a.origenRechazo]}` : null;
+}
+
 export function notaVersion1F2(fila: Pick<FilaHistorial, "previa">): string | null {
-  return fila.previa ? TEXTO_NOTA_PREVIA[fila.previa.estado] : null;
+  if (!fila.previa) return null;
+  if (fila.previa.estado === "disponible" && fila.previa.origenRechazo) {
+    return `${TEXTO_NOTA_PREVIA.disponible} No se puede volver a ella: ${MOTIVO_SIN_BOTON_ORIGEN[fila.previa.origenRechazo]}`;
+  }
+  return TEXTO_NOTA_PREVIA[fila.previa.estado];
 }
 
 /** `versionId` del botón «Volver a la Versión 1», o null si no debe haberlo (también sin permiso de volver). */
 export function destinoPreviaF2(fila: Pick<FilaHistorial, "previa">, puedeVolver: boolean): string | null {
-  return puedeVolver === true && fila.previa?.estado === "disponible" ? fila.previa.versionId : null;
+  return puedeVolver === true && fila.previa?.estado === "disponible" && !fila.previa.origenRechazo ? fila.previa.versionId : null;
 }
 
 export const TEXTO_MARCA_VIGENTE_F2 = "★ Último cambio";

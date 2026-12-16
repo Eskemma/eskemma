@@ -64,7 +64,7 @@ const conPrevia = (r: Awaited<ReturnType<typeof leer>>) => r.filas.filter((f) =>
 const DISPONIBLE = { estado: "disponible", versionId: "f2M1__000001" };
 
 describe("la Versión 1 en el lector", () => {
-  it("conservada tras aprobar; solo esa fila lleva el dato y no cuesta lecturas extra", async () => {
+  it("conservada tras aprobar; solo esa fila lleva el dato; cuesta solo las versiones leídas para el botón por origen", async () => {
     sembrar();
     await accion("aprobacion", 1);
     await accion("reapertura", 2);
@@ -72,8 +72,8 @@ describe("la Versión 1 en el lector", () => {
     const r = await leer();
     expect(conPrevia(r)).toEqual([[1, DISPONIBLE]]);
     expect(r.vinculoPestel).toBe(true);
-    // proyecto + manifiesto + 2 eventos: ninguna versión.
-    expect(db.contadores().lecturas - antes).toBe(4);
+    // proyecto + manifiesto + 2 eventos + 2 versiones leídas (0b-4b, H-V121: la f2M1 no vigente y la previa).
+    expect(db.contadores().lecturas - antes).toBe(6);
   });
   it("primer evento = reapertura → se ofrece", async () => {
     sembrar();

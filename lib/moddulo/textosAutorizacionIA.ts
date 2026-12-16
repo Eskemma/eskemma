@@ -28,13 +28,14 @@ export function textosModalAutorizacionIA(accion: AccionAutorizacionIA, ctx: Con
       // reference; it does not change what the person typed, is not written to the project and is not reused.
       // Camino A (26-12-15): the text says what the check is FOR and does not promise a result that does not
       // always happen («no se pudo verificar con fuentes confiables»). While «C» (save the check with its source)
-      // does not exist, it must not promise that it is saved or reused.
+      // does not exist, it must not promise that it is saved or reused. 26-12-15 (0b-4b): the last paragraph also says what the
+      // person GAINS (confirm the name and correct it before continuing).
       return {
         titulo: "Verificar el territorio con fuentes de la web",
         parrafos: [
           `Se buscará en la web información sobre ${ctx.territorio ?? "este territorio"} y un modelo de inteligencia artificial extraerá los datos.`,
-          "Sirve para comprobar si el territorio que escribiste existe y cómo se llama oficialmente: te muestra, si lo encuentra, el nombre con un enlace a la fuente, y tú decides si corriges lo que escribiste.",
-          "Cada verificación tiene un costo. Por ahora el resultado solo se muestra aquí: no cambia el territorio que escribiste, no se guarda en tu proyecto y no se reutiliza en otra consulta.",
+          "Esto sirve para comprobar si el territorio que escribiste existe y cómo se llama oficialmente. Si lo encuentra, te muestra el nombre con un enlace a la fuente y tú decides si corriges lo que escribiste.",
+          "Cada verificación tiene un costo. A cambio, si encuentra una fuente, confirmas que el nombre del territorio es correcto y puedes corregirlo antes de continuar, para que las búsquedas y el análisis de tu proyecto usen el nombre exacto. Por ahora el resultado solo se muestra aquí: no cambia lo que escribiste ni se guarda en tu proyecto.",
           ...avisos,
         ],
         confirmar: "Autorizar y verificar",
