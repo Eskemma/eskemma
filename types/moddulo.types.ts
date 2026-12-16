@@ -763,6 +763,7 @@ export interface ChatRequest {
   projectId: string;
   phaseId: PhaseId;
   currentFormData?: Record<string, unknown>;
+  /** Obsoleto (H-V127): el servidor ya no lo lee; el contexto sale del historial persistido. */
   chatHistory?: ChatMessage[];
   xpctoContext?: Record<string, unknown>;
   attachments?: ChatAttachment[];

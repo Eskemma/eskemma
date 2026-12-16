@@ -92,7 +92,12 @@ const B_F2_AHORA = `B) Si el consultor dice que quiere usar la App PESTEL (frase
    → NO construyas el PEST-L en el chat cuando el consultor eligió la App PESTEL.
    Ejemplo: "Perfecto. Haz clic en 'Abrir PESTEL' debajo del chat para configurar el análisis. Los documentos que compartiste se cargarán en la etapa de Datos del proyecto PESTEL cuando la abras."
 `;
-const f2Ahora = (t: string) => t.replace(FRASE_F2_ANTES, FRASE_F2_AHORA).replace(VIAS_F2_ANTES, VIAS_F2_AHORA).replace(B_F2_ANTES, B_F2_AHORA);
+// H-V127 (26-12-15): el chat ya no promete un análisis en curso: el sistema abre una ventana de autorización (C4c-0b-3).
+const A_F2_ANTES = `   → Confirma en 1–2 oraciones que iniciarás el análisis. Ejemplo: "Perfecto, iniciando el análisis express del entorno de tu proyecto. Esto tomará varios minutos."
+   → DEBES emitir el campo "__action": "start_express" en el bloque JSON. El sistema lanzará el análisis automáticamente.`;
+const A_F2_AHORA = `   → Confirma en 1–2 oraciones que vas por la vía express y que se abrirá una ventana para que el consultor autorice la generación. Ejemplo: "Perfecto, vamos con el análisis express. Se abrirá una ventana para que autorices la generación; tomará algunos minutos después de autorizarla."
+   → DEBES emitir el campo "__action": "start_express" en el bloque JSON. El sistema abrirá esa ventana de autorización; nada se genera hasta que el consultor la autorice. NUNCA digas que el análisis ya está en curso ni que se lanzó o se lanzará solo.`;
+const f2Ahora = (t: string) => t.replace(FRASE_F2_ANTES, FRASE_F2_AHORA).replace(VIAS_F2_ANTES, VIAS_F2_AHORA).replace(B_F2_ANTES, B_F2_AHORA).replace(A_F2_ANTES, A_F2_AHORA);
 
 const TERR: Territorio = {
   nivel: "distrito_federal",
@@ -146,5 +151,19 @@ describe("Paso 4a — el bloque de territorio no desplaza la guía de ninguna fa
 
   it("F2 ya no ordena inferir el territorio si existe el bloque", () => {
     expect(getPhaseSystemPrompt("exploracion")).toContain("Solo si NO existe ese bloque, infiere");
+  });
+});
+
+describe("H-V127 — el prompt de F2 no promete un análisis en curso tras start_express", () => {
+  it("dice que se abre una ventana de autorización y ya no dice «lanzará … automáticamente» ni «iniciando el análisis»", () => {
+    const p = getPhaseSystemPrompt("exploracion");
+    expect(p).toContain("se abrirá una ventana para que el consultor autorice la generación");
+    expect(p).toContain("nada se genera hasta que el consultor la autorice");
+    expect(p).not.toMatch(/lanzará el análisis automáticamente/);
+    expect(p).not.toMatch(/iniciando el análisis express/);
+    expect(p).not.toMatch(/iniciarás el análisis/);
+  });
+  it("las otras fases con chat no mencionan start_express", () => {
+    for (const f of ["proposito", "investigacion"] as const) expect(getPhaseSystemPrompt(f)).not.toContain("start_express");
   });
 });

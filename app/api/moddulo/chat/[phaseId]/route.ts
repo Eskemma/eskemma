@@ -6,6 +6,7 @@ import { getPhaseSystemPrompt } from "@/lib/ai/phases/prompts";
 import { appendChatMessage, getProject } from "@/lib/moddulo/project";
 import { buildPhaseContext } from "@/lib/moddulo/knowledge-injector";
 import { extractTextPerFile, isExtractionError } from "@/lib/moddulo/attachments";
+import { LIMITE_MENSAJE_CHAT, esperarGuardado, prepararHistorialChat } from "@/lib/moddulo/chatContexto";
 import { sonAdjuntosDeUsuario } from "@/lib/moddulo/storagePathAuth";
 import { construirAvisoRechazo, filtrarExtraccionSinRespaldo } from "@/lib/moddulo/extractedDataGrounding";
 import { adminDb } from "@/lib/firebase-admin";
@@ -13,6 +14,10 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { PhaseId, ChatRequest, ChatAttachment, XPCTO, PIPItem, TareaPIP } from "@/types/moddulo.types";
 import { PHASE_ORDER } from "@/types/moddulo.types";
 import { filtrarExtraccionChat } from "@/lib/moddulo/projectPatch";
+
+// H-V127: la respuesta más larga (4096 tokens a ~50 tok/s) tarda ≈ 80 s; 120 s deja margen y acota una llamada colgada a 2
+// minutos (el SDK espera hasta 10). Las demás rutas que llaman al modelo declaran 300 porque generan documentos enteros.
+export const maxDuration = 120;
 
 export async function POST(
   request: NextRequest,
@@ -33,11 +38,29 @@ export async function POST(
     }
 
     const body: ChatRequest = await request.json();
-    const { message, projectId, currentFormData, chatHistory = [], xpctoContext, attachments } = body;
+    // `chatHistory` del cuerpo ya no se usa: el contexto sale del historial PERSISTIDO (H-V127).
+    const { message, projectId, currentFormData, xpctoContext, attachments } = body;
 
     if (message === undefined || !projectId) {
       return NextResponse.json(
         { error: "message y projectId son requeridos" },
+        { status: 400 }
+      );
+    }
+
+    // H-V127: el tope va ANTES de toda lectura o llamada al modelo (también en F1 con archivos, que extrae con otra llamada).
+    // Nunca se recorta: un mensaje más largo se rechaza y la persona lo acorta o lo divide.
+    if (typeof message !== "string") {
+      return NextResponse.json({ error: "message debe ser texto" }, { status: 400 });
+    }
+    if (message.length > LIMITE_MENSAJE_CHAT) {
+      return NextResponse.json(
+        {
+          error: "mensaje_demasiado_largo",
+          limite: LIMITE_MENSAJE_CHAT,
+          longitud: message.length,
+          mensaje: `El mensaje supera ${LIMITE_MENSAJE_CHAT.toLocaleString("es-MX")} caracteres por ${(message.length - LIMITE_MENSAJE_CHAT).toLocaleString("es-MX")}; acórtalo o divídelo. No se envió nada al modelo.`,
+        },
         { status: 400 }
       );
     }
@@ -147,11 +170,9 @@ export async function POST(
     }
 
     const messages: { role: "user" | "assistant"; content: string }[] = [
-      // Historial previo de la conversación
-      ...chatHistory.map((msg) => ({
-        role: msg.role as "user" | "assistant",
-        content: msg.content,
-      })),
+      // Historial PERSISTIDO (leído con `getProject` ANTES de guardar el mensaje actual: no se duplica), normalizado y con
+      // ventana (H-V127). Nunca el que manda el cliente.
+      ...prepararHistorialChat(project.phases?.[phaseId as PhaseId]?.chatHistory),
       // Mensaje actual del usuario (con texto de adjuntos si los hay)
       { role: "user" as const, content: userMessageContent },
     ];
@@ -170,6 +191,18 @@ export async function POST(
       const guardados = (fasesRaw?.exploracion?.archivosAdjuntos as { textoExtraido?: string }[] | undefined) ?? [];
       for (const a of guardados) if (a.textoExtraido) textosDeDocumentosPersistidos.push(a.textoExtraido);
     }
+
+    // H-V127: el mensaje de la persona se guarda y se ESPERA antes de llamar al modelo, para que el siguiente turno lo lea del
+    // historial persistido (un guardado que falla o tarda más de 8 s no detiene el turno: se registra).
+    const guardoUsuario = await esperarGuardado(
+      appendChatMessage(projectId, phaseId as PhaseId, {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: message,
+        timestamp: new Date().toISOString(),
+      })
+    );
+    if (!guardoUsuario) console.error("[chat/route] No se confirmó el guardado del mensaje de usuario");
 
     // Streaming con Claude
     const stream = await anthropic.messages.stream({
@@ -266,9 +299,9 @@ export async function POST(
           ...(reasoning ? { reasoning } : {}),
         };
 
-        appendChatMessage(projectId, phaseId as PhaseId, assistantMessage).catch(
-          (err) => console.error("[chat/route] Error guardando mensaje:", err)
-        );
+        // H-V127: se espera ANTES de cerrar el flujo (el entorno puede cortar al terminar la respuesta y el siguiente turno
+        // leería un historial sin esta respuesta).
+        const guardados: Promise<unknown>[] = [appendChatMessage(projectId, phaseId as PhaseId, assistantMessage)];
 
         // Auto-persistencia de datos extraídos por fase:
         // - F1: campos xpcto.* → project.xpcto (dot-notation)
@@ -287,13 +320,17 @@ export async function POST(
 
           const combinedUpdates = { ...xpctoUpdates, ...phaseDataUpdates };
           if (Object.keys(combinedUpdates).length > 0) {
-            adminDb
-              .collection("moddulo_projects")
-              .doc(projectId)
-              .update({ ...combinedUpdates, updatedAt: FieldValue.serverTimestamp() })
-              .catch((err) => console.error("[chat/route] Error guardando datos:", err));
+            guardados.push(
+              adminDb
+                .collection("moddulo_projects")
+                .doc(projectId)
+                .update({ ...combinedUpdates, updatedAt: FieldValue.serverTimestamp() })
+            );
           }
         }
+
+        const confirmados = await Promise.all(guardados.map((g) => esperarGuardado(g)));
+        if (confirmados.some((ok) => !ok)) console.error("[chat/route] No se confirmó el guardado de la respuesta o de sus datos");
 
         controller.enqueue(
           encoder.encode(`data: ${JSON.stringify({ type: "done" })}\n\n`)
@@ -301,16 +338,6 @@ export async function POST(
         controller.close();
       },
     });
-
-    // Guardar el mensaje del usuario en Firestore
-    appendChatMessage(projectId, phaseId as PhaseId, {
-      id: crypto.randomUUID(),
-      role: "user",
-      content: message,
-      timestamp: new Date().toISOString(),
-    }).catch((err) =>
-      console.error("[chat/route] Error guardando mensaje de usuario:", err)
-    );
 
     return new Response(readableStream, {
       headers: {

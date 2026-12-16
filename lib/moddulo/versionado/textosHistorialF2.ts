@@ -148,7 +148,7 @@ export const MOTIVO_SIN_BOTON_ORIGEN: Record<RechazoOrigenVolver, string> = {
     "viene del flujo express de Moddulo y el proyecto está vinculado a un análisis de PESTEL. Para volver, desvincula primero ese análisis.",
   sin_vinculo:
     "viene de un análisis de PESTEL y el proyecto ya no está vinculado. Para volver, vincula de nuevo ese mismo análisis.",
-  version_no_restaurable: "se guardó incompleta.",
+  version_no_restaurable: "corresponde a un momento en que el proyecto no tenía análisis, o se guardó incompleta.",
 };
 
 /** Nota de la fila cuando su versión del análisis no se puede recuperar por su origen (sin botón); null si no aplica. */

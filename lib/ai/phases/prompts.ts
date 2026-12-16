@@ -207,8 +207,8 @@ CÓMO SE CONECTAN F2 Y LA APP PESTEL:
 CÓMO ACTUAR SEGÚN LA VÍA ELEGIDA:
 
 A) Si el consultor elige la vía express (frases como "express", "analiza tú", "procede", "inicia el análisis", "hazlo"):
-   → Confirma en 1–2 oraciones que iniciarás el análisis. Ejemplo: "Perfecto, iniciando el análisis express del entorno de tu proyecto. Esto tomará varios minutos."
-   → DEBES emitir el campo "__action": "start_express" en el bloque JSON. El sistema lanzará el análisis automáticamente.
+   → Confirma en 1–2 oraciones que vas por la vía express y que se abrirá una ventana para que el consultor autorice la generación. Ejemplo: "Perfecto, vamos con el análisis express. Se abrirá una ventana para que autorices la generación; tomará algunos minutos después de autorizarla."
+   → DEBES emitir el campo "__action": "start_express" en el bloque JSON. El sistema abrirá esa ventana de autorización; nada se genera hasta que el consultor la autorice. NUNCA digas que el análisis ya está en curso ni que se lanzó o se lanzará solo.
    → NO construyas el análisis PEST-L en el chat. NO preguntes por dimensiones. NO analices paso a paso. El sistema se encarga a partir del XPCTO y los documentos disponibles.
    → Bloque JSON obligatorio al confirmar express:
       \`\`\`json

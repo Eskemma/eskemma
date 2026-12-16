@@ -8,6 +8,7 @@ import remarkGfm from "remark-gfm";
 import { uploadMedia } from "@/firebase/storageUtils";
 import { useAuth } from "@/context/AuthContext";
 import type { ChatMessage, PhaseId, ChatAttachment } from "@/types/moddulo.types";
+import { estadoLongitudMensaje, quitarBloquesJson } from "@/lib/moddulo/chatContexto";
 
 interface ModduloChatProps {
   phaseId: PhaseId;
@@ -21,14 +22,8 @@ interface ModduloChatProps {
   renderAfterWelcome?: React.ReactNode;
 }
 
-// Elimina bloques JSON completos e incompletos del texto visible
-function filterJsonBlocks(text: string): string {
-  // Bloques completos: ```json ... ```
-  let filtered = text.replace(/```json[\s\S]*?```/g, "");
-  // Bloque incompleto al final (Claude aún escribiendo el JSON)
-  filtered = filtered.replace(/```json[\s\S]*$/, "");
-  return filtered.trim();
-}
+// Elimina bloques JSON completos e incompletos del texto visible (una sola definición, compartida con el servidor)
+const filterJsonBlocks = quitarBloquesJson;
 
 export default function ModduloChat({
   phaseId,
@@ -104,7 +99,12 @@ export default function ModduloChat({
     setPendingFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // H-V127: tope de longitud del mensaje. Se avisa al acercarse y, al pasarlo, Enviar se deshabilita (nunca se recorta).
+  const longitud = estadoLongitudMensaje(input.trim().length);
+  const excedido = longitud.nivel === "excedido";
+
   const sendMessage = async () => {
+    if (excedido) return;
     const hasText = !!input.trim();
     const hasFiles = pendingFiles.length > 0;
     if ((!hasText && !hasFiles) || isLoading || isUploading) return;
@@ -154,7 +154,6 @@ export default function ModduloChat({
           phaseId,
           currentFormData,
           xpctoContext,
-          chatHistory: messages.filter((m) => m.id !== "welcome"),
           attachments: attachments.length > 0 ? attachments : undefined,
         }),
       });
@@ -316,6 +315,7 @@ export default function ModduloChat({
             disabled={isLoading || isUploading}
             className="flex-1 resize-none px-4 py-3 text-sm font-medium border-2 border-gray-eske-40 dark:border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-bluegreen-eske/30 focus:border-bluegreen-eske disabled:opacity-50 text-black-eske dark:text-[#EAF2F8] placeholder:text-gray-eske-70 dark:placeholder-[#6D8294] bg-white-eske-40 dark:bg-[#112230] transition-colors"
             style={{ maxHeight: "120px" }}
+            aria-describedby={longitud.texto ? "chat-longitud" : undefined}
           />
           <div className="flex flex-col gap-1.5 shrink-0">
             <button
@@ -329,7 +329,7 @@ export default function ModduloChat({
             </button>
             <button
               onClick={sendMessage}
-              disabled={(!input.trim() && pendingFiles.length === 0) || isLoading || isUploading}
+              disabled={(!input.trim() && pendingFiles.length === 0) || isLoading || isUploading || excedido}
               className="p-3 bg-bluegreen-eske text-white-eske rounded-xl hover:bg-bluegreen-eske/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               aria-label="Enviar mensaje"
             >
@@ -346,6 +346,15 @@ export default function ModduloChat({
             </button>
           </div>
         </div>
+        {longitud.texto && (
+          <p
+            id="chat-longitud"
+            role={excedido ? "alert" : "status"}
+            className={`mt-1.5 text-xs ${excedido ? "text-red-eske-60 dark:text-red-eske-10" : "text-black-eske-20 dark:text-[#9AAEBE]"}`}
+          >
+            {longitud.texto}
+          </p>
+        )}
         <input
           ref={fileInputRef}
           type="file"
