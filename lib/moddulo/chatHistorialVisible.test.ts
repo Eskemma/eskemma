@@ -86,3 +86,18 @@ describe("analizarHistorialVisible (la misma lógica que la pantalla, con conteo
     expect(r.visibles.length + Object.values(r.omitidos).reduce((x, y) => x + y, 0)).toBe(entrada.length);
   });
 });
+
+describe("corte de adjuntos 1: un envío de solo archivos se guarda con texto vacío y NO debe pintar una burbuja vacía (F1, F2 y F3)", () => {
+  const vacio = (id: string, content: string) => ({ id, role: "user" as const, content, timestamp: "t" });
+  it("F1 y F3 cargan el historial crudo: sinBloquesJsonVisibles omite el mensaje del usuario sin texto (y con solo espacios)", () => {
+    const r = sinBloquesJsonVisibles([vacio("1", "hola"), vacio("2", ""), vacio("3", "   \n"), { id: "4", role: "assistant" as const, content: "ok", timestamp: "t" }]);
+    expect(r.map((m) => m.id)).toEqual(["1", "4"]);
+  });
+  it("F2: mensajesVisiblesDelHistorial ya lo omitía (texto vacío)", () => {
+    expect(mensajesVisiblesDelHistorial([vacio("2", "")])).toEqual([]);
+  });
+  it("lo que sí tiene texto no se toca (también con el saludo y los avisos sintéticos)", () => {
+    const e = [{ id: "welcome", role: "assistant" as const, content: "Bienvenido", timestamp: "t" }, vacio("1", "hola")];
+    expect(sinBloquesJsonVisibles(e)).toEqual(e);
+  });
+});

@@ -1,0 +1,127 @@
+// lib/moddulo/adjuntosChat.ts
+// Corte de adjuntos 1 (chat de Moddulo, F1/F2/F3) — PURE (cliente y servidor). Adjuntar un archivo para que el modelo lo lea ES una
+// autorización de gasto, igual que enviar un mensaje: el control lo declara ANTES de subir, el servidor exige la autorización
+// (mismo patrón y mismo 409 que «Nuevo análisis»: `autorizacionIA.ts`, con `motivo: "adjuntos"`) y hay topes que RECHAZAN, nunca
+// recortan en silencio. Textos PROVISIONALES hasta que Raúl los apruebe. (La marca de adjunto en el historial es del corte siguiente.)
+
+/** Topes por mensaje. Un solo objeto: moverlos es cambiar un número. */
+export const LIMITES_ADJUNTOS = {
+  maxArchivos: 3,
+  maxBytesArchivo: 10 * 1024 * 1024,
+  /** PDF sin capa de texto (se analiza por imagen): páginas máximas. */
+  maxPaginasVision: 20,
+  /** Texto extraído por archivo y entre todos los archivos de UN mensaje. */
+  maxCaracteresArchivo: 30_000,
+  maxCaracteresTotal: 60_000,
+} as const;
+
+/** `motivo` del 409 `requiere_autorizacion_ia` cuando falta la autorización de los adjuntos. */
+export const MOTIVO_ADJUNTOS = "adjuntos";
+
+const fmt = (n: number) => n.toLocaleString("es-MX");
+const mb = (bytes: number) => (bytes / (1024 * 1024)).toLocaleString("es-MX", { maximumFractionDigits: 1 });
+
+// ── Topes al ELEGIR el archivo (pantalla) ────────────────────────────────────────────────────────────────────────────────
+
+export interface ArchivoElegido {
+  name: string;
+  size: number;
+}
+
+/** Decide qué archivos recién elegidos se aceptan (número y tamaño) y dice por qué se rechaza el resto. Nada se sube todavía. */
+export function validarArchivosElegidos<T extends ArchivoElegido>(
+  pendientes: ArchivoElegido[],
+  nuevos: T[]
+): { aceptados: T[]; avisos: string[] } {
+  const aceptados: T[] = [];
+  const avisos: string[] = [];
+  let cupo = LIMITES_ADJUNTOS.maxArchivos - pendientes.length;
+  for (const f of nuevos) {
+    if (f.size > LIMITES_ADJUNTOS.maxBytesArchivo) {
+      avisos.push(`«${f.name}» pesa ${mb(f.size)} MB y el máximo es ${mb(LIMITES_ADJUNTOS.maxBytesArchivo)} MB por archivo. No se adjuntó.`);
+    } else if (cupo <= 0) {
+      avisos.push(`Solo puedes adjuntar hasta ${LIMITES_ADJUNTOS.maxArchivos} archivos por mensaje. «${f.name}» no se adjuntó.`);
+    } else {
+      aceptados.push(f);
+      cupo--;
+    }
+  }
+  return { aceptados, avisos };
+}
+
+// ── Aviso de autorización (antes de subir) ──────────────────────────────────────────────────────────────────────────────
+
+export interface ArchivoPendiente {
+  name: string;
+  type: string;
+}
+const esImagen = (f: ArchivoPendiente) => /^image\//.test(f.type) || /\.(png|jpe?g)$/i.test(f.name);
+const esPdf = (f: ArchivoPendiente) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+
+/** Texto del aviso junto a los archivos pendientes. Incluye lo que Moddulo recuerda después (solo que adjuntaste el archivo). */
+export function textoAvisoAdjuntos(archivos: ArchivoPendiente[]): string {
+  const n = archivos.length;
+  const partes = [
+    `Al enviar, Moddulo leerá ${n === 1 ? "el archivo" : `los ${n} archivos`} con inteligencia artificial y usará su contenido para responderte. Esto tiene un costo, normalmente de unos centavos de dólar por mensaje.`,
+  ];
+  if (archivos.some(esImagen)) {
+    partes.push("Las imágenes se analizan una por una y cuestan más (hasta unos 2 centavos de dólar cada una).");
+  }
+  if (archivos.some(esPdf)) {
+    partes.push("Si un PDF está escaneado (sin texto), se analiza por imagen, página por página, y puede costar hasta 12 centavos de dólar por cada 10 páginas.");
+  }
+  partes.push(
+    "Moddulo usa el contenido solo para responder este mensaje: en los siguientes ya no tendrá el archivo. Si lo necesitas de nuevo, vuelve a adjuntarlo."
+  );
+  partes.push(`Máximo ${LIMITES_ADJUNTOS.maxArchivos} archivos de ${mb(LIMITES_ADJUNTOS.maxBytesArchivo)} MB cada uno. Si no quieres que se lean, quítalos antes de enviar.`);
+  return partes.join(" ");
+}
+
+export const ETIQUETA_ENVIAR_CON_ARCHIVOS = "Enviar y analizar archivos";
+
+export const MENSAJE_REQUIERE_AUTORIZACION_ADJUNTOS =
+  "Para leer los archivos adjuntos necesito tu autorización. No se leyó ni se envió nada al modelo; recarga la página y vuelve a enviar.";
+
+// ── Rechazos del servidor (todos ANTES de llamar al modelo) ─────────────────────────────────────────────────────────────
+
+export const CODIGO_ADJUNTOS_DEMASIADOS = "adjuntos_demasiados";
+export const CODIGO_ADJUNTO_GRANDE = "adjunto_demasiado_grande";
+export const CODIGO_ADJUNTO_PAGINAS = "adjunto_demasiadas_paginas";
+export const CODIGO_ADJUNTO_ILEGIBLE = "adjunto_no_legible";
+export const CODIGO_ADJUNTOS_TEXTO = "adjuntos_texto_excedido";
+
+export const textoAdjuntosDemasiados = (n: number) =>
+  `Puedes adjuntar hasta ${LIMITES_ADJUNTOS.maxArchivos} archivos por mensaje; este traía ${n}. No se leyó ni se envió nada al modelo.`;
+export const textoAdjuntoGrande = (nombre: string, bytes: number) =>
+  `«${nombre}» pesa ${mb(bytes)} MB y el máximo es ${mb(LIMITES_ADJUNTOS.maxBytesArchivo)} MB por archivo. No se envió nada al modelo.`;
+export const textoAdjuntoPaginas = (nombre: string, paginas: number) =>
+  `«${nombre}» no tiene texto, así que se analizaría por imagen, pero tiene ${paginas} páginas y el máximo para ese análisis es ${LIMITES_ADJUNTOS.maxPaginasVision}. Divídelo en partes de hasta ${LIMITES_ADJUNTOS.maxPaginasVision} páginas y adjunta una por mensaje. No se envió nada al modelo.`;
+export const textoAdjuntoIlegible = (nombre: string) =>
+  `No se pudo leer «${nombre}» para contar sus páginas. Revisa que el PDF no esté dañado. No se envió nada al modelo.`;
+export const textoAdjuntoTextoExcedido = (nombre: string, caracteres: number) =>
+  `El texto de «${nombre}» tiene ${fmt(caracteres)} caracteres y el máximo es ${fmt(LIMITES_ADJUNTOS.maxCaracteresArchivo)} por archivo. Divide el archivo en partes (por ejemplo, por capítulos o por páginas) y adjunta una parte por mensaje. No se envió nada al modelo.`;
+/** Lo que como máximo puede devolver la visión de un archivo (cota por `max_tokens` × ~4 caracteres): PDF 2 048 tokens, imagen 1 024. */
+export const RESERVA_CARACTERES_VISION = { pdf: 8_192, imagen: 4_096 } as const;
+export const reservaDeVision = (mimeType: string): number => (mimeType === "application/pdf" ? RESERVA_CARACTERES_VISION.pdf : RESERVA_CARACTERES_VISION.imagen);
+export const textoAdjuntosTextoTotalConVision = (leido: number, reservado: number) =>
+  `Los archivos de texto ya suman ${fmt(leido)} caracteres y las imágenes o los PDF escaneados necesitan reservar hasta ${fmt(reservado)} más, y el máximo por mensaje es ${fmt(LIMITES_ADJUNTOS.maxCaracteresTotal)}. Adjunta menos archivos por mensaje, o divide los más largos en partes. No se envió nada al modelo.`;
+export const textoAdjuntosTextoTotal = (caracteres: number) =>
+  `Entre todos los archivos suman ${fmt(caracteres)} caracteres de texto y el máximo por mensaje es ${fmt(LIMITES_ADJUNTOS.maxCaracteresTotal)}. Adjunta menos archivos por mensaje, o divide los más largos en partes. No se envió nada al modelo.`;
+
+/** Primer tope de TEXTO que se excede (por archivo y luego el total), o null. Los textos de error de extracción no cuentan. */
+export function evaluarTopesTexto(
+  archivos: { nombre: string; texto: string; valido: boolean }[]
+): { codigo: string; mensaje: string } | null {
+  let total = 0;
+  for (const a of archivos) {
+    if (!a.valido) continue;
+    if (a.texto.length > LIMITES_ADJUNTOS.maxCaracteresArchivo) {
+      return { codigo: CODIGO_ADJUNTOS_TEXTO, mensaje: textoAdjuntoTextoExcedido(a.nombre, a.texto.length) };
+    }
+    total += a.texto.length;
+  }
+  if (total > LIMITES_ADJUNTOS.maxCaracteresTotal) {
+    return { codigo: CODIGO_ADJUNTOS_TEXTO, mensaje: textoAdjuntosTextoTotal(total) };
+  }
+  return null;
+}

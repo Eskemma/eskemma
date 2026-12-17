@@ -58,9 +58,9 @@ export function mensajesVisiblesDelHistorial(persistido: unknown): ChatMessage[]
   return analizarHistorialVisible(persistido).visibles;
 }
 
-/** Limpia los bloques JSON de mensajes ya armados (F1/F3 los pasan crudos): idempotente y sin omitir mensajes. */
+/** Limpia los bloques JSON de mensajes ya armados (F1/F3 los pasan crudos): idempotente. Omite los mensajes sin texto (burbujas vacías). */
 export function sinBloquesJsonVisibles(mensajes: ChatMessage[]): ChatMessage[] {
   return mensajes
     .map((m) => (m.role === "assistant" ? { ...m, content: quitarBloquesJson(m.content) } : m))
-    .filter((m) => m.role !== "assistant" || m.content.length > 0);
+    .filter((m) => m.content.trim().length > 0); // sin texto no hay burbuja (un envío de solo archivos se guarda con texto vacío)
 }

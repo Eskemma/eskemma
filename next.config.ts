@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // pdf-parse v2 + pdfjs-dist: empaquetados por Next pierden el worker de pdfjs y TODO PDF sale ilegible (H-V149).
+  serverExternalPackages: ["pdf-parse", "pdfjs-dist"],
   // Imágenes permitidas
   images: {
     remotePatterns: [

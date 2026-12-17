@@ -767,6 +767,8 @@ export interface ChatRequest {
   chatHistory?: ChatMessage[];
   xpctoContext?: Record<string, unknown>;
   attachments?: ChatAttachment[];
+  /** Autoriza leer los adjuntos con el modelo (solo el booleano `true`; ver `lib/moddulo/autorizacionIA.ts`). */
+  autorizarIA?: boolean;
 }
 
 export interface ChatResponseChunk {

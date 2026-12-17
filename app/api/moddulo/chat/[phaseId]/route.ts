@@ -5,7 +5,9 @@ import { anthropic, CLAUDE_MODEL } from "@/lib/ai/claude";
 import { getPhaseSystemPrompt } from "@/lib/ai/phases/prompts";
 import { appendChatMessage, getProject } from "@/lib/moddulo/project";
 import { buildPhaseContext } from "@/lib/moddulo/knowledge-injector";
-import { extractTextPerFile, isExtractionError } from "@/lib/moddulo/attachments";
+import { borrarAdjuntosRechazados, leerAdjuntosDelChat, rechazoPorNumero } from "@/lib/moddulo/extraerAdjuntosChat";
+import { MENSAJE_REQUIERE_AUTORIZACION_ADJUNTOS, MOTIVO_ADJUNTOS } from "@/lib/moddulo/adjuntosChat";
+import { autorizaIA, cuerpoRequiereAutorizacionIA } from "@/lib/moddulo/autorizacionIA";
 import { LIMITE_MENSAJE_CHAT, esperarGuardado, prepararHistorialChat } from "@/lib/moddulo/chatContexto";
 import { sonAdjuntosDeUsuario } from "@/lib/moddulo/storagePathAuth";
 import { construirAvisoRechazo, filtrarExtraccionSinRespaldo } from "@/lib/moddulo/extractedDataGrounding";
@@ -39,7 +41,7 @@ export async function POST(
 
     const body: ChatRequest = await request.json();
     // `chatHistory` del cuerpo ya no se usa: el contexto sale del historial PERSISTIDO (H-V127).
-    const { message, projectId, currentFormData, xpctoContext, attachments } = body;
+    const { message, projectId, currentFormData, xpctoContext, attachments, autorizarIA } = body;
 
     if (message === undefined || !projectId) {
       return NextResponse.json(
@@ -73,9 +75,26 @@ export async function POST(
       return NextResponse.json({ error: "storagePath no autorizado" }, { status: 403 });
     }
 
+    // Corte de adjuntos. Leer los archivos con el modelo ES una autorización de gasto (como enviar un mensaje): sin
+    // `autorizarIA: true` se responde 409 ANTES de descargar, leer o llamar al modelo. Desde aquí cada archivo ya es del propio
+    // usuario (validado arriba), así que si el envío se rechaza se BORRAN los que el cliente acababa de subir (no quedan huérfanos).
+    const hayAdjuntos = Array.isArray(attachments) && attachments.length > 0;
+    if (hayAdjuntos) {
+      if (!autorizaIA(autorizarIA)) {
+        await borrarAdjuntosRechazados(attachments!);
+        return NextResponse.json(cuerpoRequiereAutorizacionIA(MENSAJE_REQUIERE_AUTORIZACION_ADJUNTOS, MOTIVO_ADJUNTOS), { status: 409 });
+      }
+      const porNumero = rechazoPorNumero(attachments!);
+      if (porNumero && !porNumero.ok) {
+        await borrarAdjuntosRechazados(attachments!);
+        return NextResponse.json({ error: porNumero.codigo, mensaje: porNumero.mensaje }, { status: porNumero.status });
+      }
+    }
+
     // Fetch project to get type and phase data for knowledge injection
     const project = await getProject(projectId, session.uid);
     if (!project) {
+      if (hayAdjuntos) await borrarAdjuntosRechazados(attachments!);
       return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });
     }
 
@@ -135,7 +154,7 @@ export async function POST(
 
     // F1 con adjuntos → modo extracción XPCTO (A6)
     if (phaseId === "proposito" && attachments && attachments.length > 0) {
-      return handleXpctoExtraction(attachments, projectId, session.uid);
+      return handleXpctoExtraction(attachments, projectId, session.uid, message);
     }
 
     // Preparar mensaje: si hay adjuntos, extraer texto (una sola vez) e inyectarlo
@@ -144,8 +163,12 @@ export async function POST(
     // guard de grounding de lo que el modelo extrae (más abajo).
     let textoAdjuntos: string[] = [];
     if (attachments && attachments.length > 0) {
-      const { content: attachmentTexts, failedFiles, perFileTexts } =
-        await extractTextFromAttachments(attachments);
+      const lectura = await leerAdjuntosDelChat(attachments);
+      if (!lectura.ok) {
+        await borrarAdjuntosRechazados(attachments);
+        return NextResponse.json({ error: lectura.codigo, mensaje: lectura.mensaje }, { status: lectura.status });
+      }
+      const { content: attachmentTexts, failedFiles, perFileTexts } = lectura;
       textoAdjuntos = perFileTexts;
       if (attachmentTexts) {
         const failedNote = failedFiles.length > 0
@@ -359,33 +382,6 @@ export async function POST(
 // ADJUNTOS — EXTRACCIÓN DE TEXTO
 // ==========================================
 
-interface ExtractionResult {
-  content: string;
-  failedFiles: string[];
-  perFileTexts: string[];
-}
-
-async function extractTextFromAttachments(attachments: ChatAttachment[]): Promise<ExtractionResult> {
-  const parts = await Promise.allSettled(attachments.map(extractTextPerFile));
-  const perFileTexts = parts.map((r) =>
-    r.status === "fulfilled" ? r.value : "[Error procesando archivo]"
-  );
-  const failedFiles: string[] = [];
-  const validTexts: string[] = [];
-  perFileTexts.forEach((text, i) => {
-    if (isExtractionError(text)) {
-      failedFiles.push(attachments[i].nombre);
-    } else {
-      validTexts.push(text);
-    }
-  });
-  return {
-    content: validTexts.join("\n\n---\n\n"),
-    failedFiles,
-    perFileTexts,
-  };
-}
-
 function streamErrorSSE(message: string): Response {
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
@@ -455,7 +451,8 @@ function construirMensajeConfirmacion(xpcto: XpctoExtraido): string {
 async function handleXpctoExtraction(
   attachments: ChatAttachment[],
   projectId: string,
-  userId: string
+  userId: string,
+  message: string
 ): Promise<Response> {
   const SSE_HEADERS = {
     "Content-Type": "text/event-stream",
@@ -466,7 +463,12 @@ async function handleXpctoExtraction(
   const encoder = new TextEncoder();
 
   try {
-    const { content, failedFiles } = await extractTextFromAttachments(attachments);
+    const lectura = await leerAdjuntosDelChat(attachments);
+    if (!lectura.ok) {
+      await borrarAdjuntosRechazados(attachments);
+      return NextResponse.json({ error: lectura.codigo, mensaje: lectura.mensaje }, { status: lectura.status });
+    }
+    const { content, failedFiles } = lectura;
 
     if (!content.trim()) {
       return streamErrorSSE(
@@ -474,9 +476,24 @@ async function handleXpctoExtraction(
       );
     }
 
-    const contenidoParaClaude = failedFiles.length > 0
+    // H-V141: el mensaje de la persona se guarda y su texto viaja con los documentos; antes se ignoraba.
+    // Se espera el guardado ANTES de llamar al modelo, como en F2 y F3.
+    const guardoUsuario = await esperarGuardado(
+      appendChatMessage(projectId, "proposito", {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: message,
+        timestamp: new Date().toISOString(),
+      })
+    );
+    if (!guardoUsuario) console.error("[chat/route] No se confirmó el guardado del mensaje de usuario (extracción)");
+
+    const base = failedFiles.length > 0
       ? `[Nota del sistema: No se pudo procesar: ${failedFiles.join(", ")}. Extrae XPCTO solo del contenido disponible.]\n\n${content}`
       : content;
+    const contenidoParaClaude = message.trim()
+      ? `${base}\n\n---\n\nNota de la persona al enviar los archivos (úsala como contexto; los datos salen de los documentos):\n${message.trim()}`
+      : base;
 
     if (process.env.NODE_ENV === "development") {
       console.log("[XPCTO extraction] contenido enviado a Claude (primeros 500 chars):", contenidoParaClaude.substring(0, 500));

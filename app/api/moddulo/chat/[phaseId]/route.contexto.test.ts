@@ -7,14 +7,20 @@ import type { ModduloProject } from "@/types/moddulo.types";
 
 vi.mock("@/lib/firebase-admin", async () => {
   const { createMockAdminDb, createMockAdminStorage } = await import("@/lib/moddulo/__tests__/fixtures/adminMocks");
-  return { adminDb: createMockAdminDb(), adminStorage: createMockAdminStorage() };
+  return { adminDb: createMockAdminDb(), adminStorage: createMockAdminStorage([], { conMetadatosYBorrado: true }) };
 });
 vi.mock("firebase-admin/firestore", () => ({
   FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => "FIELD_DELETE", arrayUnion: () => "ARRAY_UNION" },
 }));
 vi.mock("@/lib/server/auth-helpers", () => ({ getSessionFromRequest: vi.fn() }));
 vi.mock("@/lib/moddulo/project", () => ({ getProject: vi.fn(), appendChatMessage: vi.fn(async () => undefined) }));
-vi.mock("@/lib/moddulo/attachments", () => ({ extractTextPerFile: vi.fn(async () => "texto"), isExtractionError: vi.fn(() => false) }));
+vi.mock("@/lib/moddulo/attachments", () => ({
+  extractTextPerFile: vi.fn(async () => "texto"),
+  // Corte de adjuntos (edición declarada): lectura en dos tiempos.
+  prepararAdjunto: vi.fn(async () => ({ tipo: "texto", texto: "texto" })),
+  completarConVision: vi.fn(async () => "visión"),
+  isExtractionError: vi.fn(() => false),
+}));
 vi.mock("@/lib/moddulo/knowledge-injector", () => ({ buildPhaseContext: vi.fn(async () => "") }));
 vi.mock("@/lib/ai/phases/prompts", () => ({ getPhaseSystemPrompt: vi.fn(() => "system prompt") }));
 vi.mock("@/lib/ai/claude", () => ({
@@ -24,7 +30,7 @@ vi.mock("@/lib/ai/claude", () => ({
 
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
 import { appendChatMessage, getProject } from "@/lib/moddulo/project";
-import { extractTextPerFile } from "@/lib/moddulo/attachments";
+import { prepararAdjunto } from "@/lib/moddulo/attachments";
 import { anthropic } from "@/lib/ai/claude";
 import { LIMITE_MENSAJE_CHAT, VENTANA_MENSAJES } from "@/lib/moddulo/chatContexto";
 import { POST, maxDuration } from "./route";
@@ -84,7 +90,7 @@ describe("tope de longitud del mensaje (antes: sin tope → ahora: 400 y no se l
     expect((await res.json()).error).toBe("mensaje_demasiado_largo");
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockStream).not.toHaveBeenCalled();
-    expect(vi.mocked(extractTextPerFile)).not.toHaveBeenCalled();
+    expect(vi.mocked(prepararAdjunto)).not.toHaveBeenCalled();
     expect(mockAppend).not.toHaveBeenCalled();
   });
   it("ahora: un mensaje que no es texto → 400 y sin llamada al modelo", async () => {
@@ -97,7 +103,7 @@ describe("tope de longitud del mensaje (antes: sin tope → ahora: 400 y no se l
   it("el tope no depende de los archivos: el texto de un adjunto NO cuenta (se topa en su propio corte)", async () => {
     mockCreate.mockResolvedValue({ content: [{ type: "text", text: "{}" }] } as never);
     const adjunto = { nombre: "d.pdf", url: "https://x/d.pdf", tipo: "application/pdf", storagePath: `moddulo/${UID}/${PID}/fases/proposito/attachments/u-d.pdf` };
-    const res = await POST(peticion("proposito", { message: "hola", projectId: PID, attachments: [adjunto] }), ctx("proposito"));
+    const res = await POST(peticion("proposito", { message: "hola", projectId: PID, attachments: [adjunto], autorizarIA: true }), ctx("proposito"));
     await res.text();
     expect(mockCreate).toHaveBeenCalledTimes(1);
   });

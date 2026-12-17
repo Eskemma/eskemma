@@ -495,16 +495,36 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
   };
 }
 
-export function createMockAdminStorage(existingPaths: string[] = []) {
+export function createMockAdminStorage(existingPaths: string[] = [], opciones: { conMetadatosYBorrado?: boolean } = {}) {
   let existing = new Set(existingPaths);
+  // Corte de adjuntos (aditivo y OPT-IN, para no cambiar la forma del objeto que ya inspeccionan otras pruebas): metadatos con tamaño
+  // y borrado, para las rutas que revisan el tamaño antes de descargar y borran lo subido cuando rechazan un envío. Por omisión
+  // cada archivo pesa 1 000 bytes.
+  let sizes = new Map<string, number>();
+  let borrados: string[] = [];
   const file = vi.fn((path: string) => ({
     exists: vi.fn(async () => [existing.has(path)]),
+    ...(opciones.conMetadatosYBorrado
+      ? {
+          getMetadata: vi.fn(async () => [{ size: String(sizes.get(path) ?? 1000) }]),
+          delete: vi.fn(async () => {
+            borrados.push(path);
+            return [{}];
+          }),
+        }
+      : {}),
   }));
   const bucket = vi.fn(() => ({ file }));
   return {
     bucket,
     reset(newExistingPaths: string[] = []) {
       existing = new Set(newExistingPaths);
+      sizes = new Map();
+      borrados = [];
     },
+    setSize(path: string, bytes: number) {
+      sizes.set(path, bytes);
+    },
+    deleted: () => [...borrados],
   };
 }

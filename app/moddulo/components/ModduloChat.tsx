@@ -10,6 +10,7 @@ import { useAuth } from "@/context/AuthContext";
 import type { ChatMessage, PhaseId, ChatAttachment } from "@/types/moddulo.types";
 import { estadoLongitudMensaje, quitarBloquesJson } from "@/lib/moddulo/chatContexto";
 import { sinBloquesJsonVisibles } from "@/lib/moddulo/chatHistorialVisible";
+import { ETIQUETA_ENVIAR_CON_ARCHIVOS, textoAvisoAdjuntos, validarArchivosElegidos } from "@/lib/moddulo/adjuntosChat";
 
 interface ModduloChatProps {
   phaseId: PhaseId;
@@ -49,6 +50,8 @@ export default function ModduloChat({
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  // Corte de adjuntos: rechazos al ELEGIR el archivo (número y tamaño); nada se sube todavía.
+  const [avisosArchivos, setAvisosArchivos] = useState<string[]>([]);
   const [streamingContent, setStreamingContent] = useState("");
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -92,11 +95,14 @@ export default function ModduloChat({
 
   const handleFileAttach = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
-    setPendingFiles((prev) => [...prev, ...files]);
+    const { aceptados, avisos } = validarArchivosElegidos(pendingFiles, files);
+    setAvisosArchivos(avisos);
+    if (aceptados.length > 0) setPendingFiles((prev) => [...prev, ...aceptados]);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const removeFile = (index: number) => {
+    setAvisosArchivos([]);
     setPendingFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -109,6 +115,8 @@ export default function ModduloChat({
     const hasText = !!input.trim();
     const hasFiles = pendingFiles.length > 0;
     if ((!hasText && !hasFiles) || isLoading || isUploading) return;
+    const textoEnviado = input.trim();
+    setAvisosArchivos([]);
 
     let attachments: ChatAttachment[] = [];
 
@@ -156,10 +164,23 @@ export default function ModduloChat({
           currentFormData,
           xpctoContext,
           attachments: attachments.length > 0 ? attachments : undefined,
+          // Enviar con archivos ES la autorización de leerlos con el modelo: el aviso con el costo está a la vista mientras haya
+          // archivos pendientes (corte de adjuntos). Solo se manda con archivos.
+          autorizarIA: attachments.length > 0 ? true : undefined,
         }),
       });
 
-      if (!response.ok) throw new Error("Error en la respuesta del servidor");
+      if (!response.ok) {
+        // El servidor rechazó el envío ANTES de llamar al modelo (autorización, tope de archivos o de texto): se muestra su
+        // texto y se devuelve lo que la persona había escrito. Nada se envió al modelo y el servidor borró lo que se subió.
+        const cuerpo = await response.json().catch(() => null);
+        if (cuerpo && typeof cuerpo.mensaje === "string") {
+          setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: cuerpo.mensaje, timestamp: new Date().toISOString() }]);
+          setInput((actual) => (actual === "" ? textoEnviado : actual));
+          return;
+        }
+        throw new Error("Error en la respuesta del servidor");
+      }
       if (!response.body) throw new Error("Sin body en la respuesta");
 
       const reader = response.body.getReader();
@@ -283,6 +304,18 @@ export default function ModduloChat({
 
       {/* Input */}
       <div className="shrink-0 px-4 py-3 border-t border-gray-eske-20 dark:border-white/10 bg-white-eske dark:bg-[#18324A]">
+        {avisosArchivos.length > 0 && (
+          <div role="alert" className="mb-2 text-xs font-medium text-red-eske-60 dark:text-red-eske-10">
+            {avisosArchivos.map((a, i) => (
+              <p key={i}>{a}</p>
+            ))}
+          </div>
+        )}
+        {pendingFiles.length > 0 && (
+          <p role="note" className="mb-2 text-xs font-medium text-black-eske-20 dark:text-[#C7D6E0]">
+            {textoAvisoAdjuntos(pendingFiles.map((f) => ({ name: f.name, type: f.type })))}
+          </p>
+        )}
         {/* File chips */}
         {pendingFiles.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mb-2">
@@ -331,9 +364,10 @@ export default function ModduloChat({
             <button
               onClick={sendMessage}
               disabled={(!input.trim() && pendingFiles.length === 0) || isLoading || isUploading || excedido}
-              className="p-3 bg-bluegreen-eske text-white-eske rounded-xl hover:bg-bluegreen-eske/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              aria-label="Enviar mensaje"
+              className="p-3 bg-bluegreen-eske text-white-eske rounded-xl hover:bg-bluegreen-eske/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold flex items-center justify-center gap-1.5"
+              aria-label={pendingFiles.length > 0 ? ETIQUETA_ENVIAR_CON_ARCHIVOS : "Enviar mensaje"}
             >
+              {pendingFiles.length > 0 && !isUploading && <span>{ETIQUETA_ENVIAR_CON_ARCHIVOS}</span>}
               {isUploading ? (
                 <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />

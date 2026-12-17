@@ -524,14 +524,17 @@ describe("E — `autorizarIA: true` solo sale del botón del modal", () => {
   });
   // H-V112 (edición declarada): se suman la ruta y el componente del contexto electoral web.
   // Ronda ABCD (edición declarada): se suman las rutas verificar-territorio-libre y sugerir-territorio y TerritorySelector.
-  it("ningún otro archivo de código menciona `autorizarIA` salvo las cuatro rutas, la página, el contexto web y el selector de territorio", () => {
+  // Corte de adjuntos (edición declarada): se suman la ruta del chat, su componente y los dos módulos puros del patrón.
+  it("ningún otro archivo de código menciona `autorizarIA` salvo las cuatro rutas, la página, el contexto web, el selector de territorio y el chat de Moddulo", () => {
     const con = codigo.filter(({ t }) => sinComentarios(t).includes("autorizarIA")).map(({ r }) => r).sort();
     expect(con).toEqual([
+      "app/api/moddulo/chat/[phaseId]/route.ts",
       "app/api/moddulo/f2/generate-m1-express/route.ts",
       "app/api/moddulo/f2/web-context/route.ts",
       "app/api/moddulo/sugerir-territorio/route.ts",
       "app/api/moddulo/verificar-territorio-libre/route.ts",
       "app/components/shared/TerritorySelector.tsx",
+      "app/moddulo/components/ModduloChat.tsx",
       "app/moddulo/proyecto/[projectId]/exploracion/components/ContextoWebElectoral.tsx",
       "app/moddulo/proyecto/[projectId]/exploracion/page.tsx",
     ]);

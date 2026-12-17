@@ -18,7 +18,7 @@ vi.mock("@/lib/firebase-admin", async () => {
   );
   return {
     adminDb: createMockAdminDb(),
-    adminStorage: createMockAdminStorage(),
+    adminStorage: createMockAdminStorage([], { conMetadatosYBorrado: true }),
   };
 });
 vi.mock("firebase-admin/firestore", () => ({
@@ -35,6 +35,9 @@ vi.mock("@/lib/moddulo/project", () => ({
 }));
 vi.mock("@/lib/moddulo/attachments", () => ({
   extractTextPerFile: vi.fn(),
+  // Corte de adjuntos (edición declarada): la ruta lee los archivos en dos tiempos (sin modelo y luego visión).
+  prepararAdjunto: vi.fn(async () => ({ tipo: "texto", texto: "texto extraído" })),
+  completarConVision: vi.fn(async () => "texto de visión"),
   isExtractionError: vi.fn(() => false),
 }));
 vi.mock("@/lib/moddulo/knowledge-injector", () => ({ buildPhaseContext: vi.fn(async () => "") }));
@@ -48,7 +51,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
 import { getProject } from "@/lib/moddulo/project";
 import { getPhaseSystemPrompt } from "@/lib/ai/phases/prompts";
-import { extractTextPerFile } from "@/lib/moddulo/attachments";
+import { prepararAdjunto } from "@/lib/moddulo/attachments";
 import { anthropic } from "@/lib/ai/claude";
 import { POST } from "./route";
 import { mockSessionPayload } from "@/lib/moddulo/__tests__/fixtures/adminMocks";
@@ -57,7 +60,7 @@ import type { createMockAdminDb } from "@/lib/moddulo/__tests__/fixtures/adminMo
 const mockAdminDb = adminDb as unknown as ReturnType<typeof createMockAdminDb>;
 const mockGetSessionFromRequest = vi.mocked(getSessionFromRequest);
 const mockGetProject = vi.mocked(getProject);
-const mockExtractTextPerFile = vi.mocked(extractTextPerFile);
+const mockPrepararAdjunto = vi.mocked(prepararAdjunto);
 const mockStream = vi.mocked(anthropic.messages.stream);
 const mockCreate = vi.mocked(anthropic.messages.create);
 
@@ -129,7 +132,7 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
     );
     expect(res.status).toBe(403);
     expect(mockGetProject).not.toHaveBeenCalled();
-    expect(mockExtractTextPerFile).not.toHaveBeenCalled();
+    expect(mockPrepararAdjunto).not.toHaveBeenCalled();
     expect(mockStream).not.toHaveBeenCalled();
     expect(mockAdminDb.collection).not.toHaveBeenCalled();
   });
@@ -142,7 +145,7 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
       ctx("proposito")
     );
     expect(res.status).toBe(403);
-    expect(mockExtractTextPerFile).not.toHaveBeenCalled();
+    expect(mockPrepararAdjunto).not.toHaveBeenCalled();
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -158,7 +161,7 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
       ctx("exploracion")
     );
     expect(res.status).toBe(403);
-    expect(mockExtractTextPerFile).not.toHaveBeenCalled();
+    expect(mockPrepararAdjunto).not.toHaveBeenCalled();
   });
 
   it("responde 403 si un adjunto NO trae storagePath (evita el fallback a fetch(url) del extractor)", async () => {
@@ -168,7 +171,7 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
       ctx("exploracion")
     );
     expect(res.status).toBe(403);
-    expect(mockExtractTextPerFile).not.toHaveBeenCalled();
+    expect(mockPrepararAdjunto).not.toHaveBeenCalled();
   });
 
   it("responde 403 si attachments no es un arreglo", async () => {
@@ -184,7 +187,7 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
     mockGetSessionFromRequest.mockResolvedValue(mockSessionPayload({ uid: UID }));
     mockGetProject.mockResolvedValue(null);
     const res = await POST(
-      buildRequest({ message: "hola", projectId: PROJECT_ID, attachments: [adjunto(own("exploracion"))] }),
+      buildRequest({ message: "hola", projectId: PROJECT_ID, attachments: [adjunto(own("exploracion"))], autorizarIA: true }),
       ctx("exploracion")
     );
     expect(res.status).toBe(404);
@@ -193,11 +196,11 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
   it("responde 200 (SSE) con adjuntos propios y los pasa al extractor (camino feliz, fase exploracion)", async () => {
     mockGetSessionFromRequest.mockResolvedValue(mockSessionPayload({ uid: UID }));
     mockGetProject.mockResolvedValue({ type: "electoral", phases: {} } as unknown as ModduloProject);
-    mockExtractTextPerFile.mockResolvedValue("texto extraído");
+    mockPrepararAdjunto.mockResolvedValue({ tipo: "texto", texto: "texto extraído" });
     mockStream.mockReturnValue(streamDeUnChunk() as unknown as ReturnType<typeof anthropic.messages.stream>);
 
     const res = await POST(
-      buildRequest({ message: "hola", projectId: PROJECT_ID, attachments: [adjunto(own("exploracion"))] }),
+      buildRequest({ message: "hola", projectId: PROJECT_ID, attachments: [adjunto(own("exploracion"))], autorizarIA: true }),
       ctx("exploracion")
     );
     const cuerpo = await res.text();
@@ -206,14 +209,14 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
     expect(res.headers.get("Content-Type")).toBe("text/event-stream");
     expect(cuerpo).toContain('"type":"done"');
     expect(mockGetProject).toHaveBeenCalledWith(PROJECT_ID, UID);
-    expect(mockExtractTextPerFile.mock.calls[0][0]).toMatchObject({ storagePath: own("exploracion") });
+    expect(mockPrepararAdjunto.mock.calls[0][0]).toMatchObject({ storagePath: own("exploracion") });
     expect(mockStream).toHaveBeenCalledTimes(1);
   });
 
   it("con adjuntos propios en la fase proposito, el guard no bloquea y llega a la extracción XPCTO", async () => {
     mockGetSessionFromRequest.mockResolvedValue(mockSessionPayload({ uid: UID }));
     mockGetProject.mockResolvedValue({ type: "electoral", phases: {} } as unknown as ModduloProject);
-    mockExtractTextPerFile.mockResolvedValue("texto extraído");
+    mockPrepararAdjunto.mockResolvedValue({ tipo: "texto", texto: "texto extraído" });
     const xpctoExtraido = {
       x: { resultado: "Ganar", ambito: "Local", fecha: "2027", criterioVerificacion: "Actas", confianza: "alta" },
       p: { identidad: "Candidata", trayectoria: "-", imagenActual: "-", arquetipoEstilo: "-", fronterasEticas: "-", confianza: "media" },
@@ -226,14 +229,14 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
     } as unknown as Awaited<ReturnType<typeof anthropic.messages.create>>);
 
     const res = await POST(
-      buildRequest({ message: "", projectId: PROJECT_ID, attachments: [adjunto(own("proposito"))] }),
+      buildRequest({ message: "", projectId: PROJECT_ID, attachments: [adjunto(own("proposito"))], autorizarIA: true }),
       ctx("proposito")
     );
     const cuerpo = await res.text();
 
     expect(res.status).toBe(200);
     expect(cuerpo).toContain("He analizado el documento");
-    expect(mockExtractTextPerFile.mock.calls[0][0]).toMatchObject({ storagePath: own("proposito") });
+    expect(mockPrepararAdjunto.mock.calls[0][0]).toMatchObject({ storagePath: own("proposito") });
     expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 
@@ -246,7 +249,7 @@ describe("POST /api/moddulo/chat/[phaseId] — adjuntos", () => {
     await res.text();
 
     expect(res.status).toBe(200);
-    expect(mockExtractTextPerFile).not.toHaveBeenCalled();
+    expect(mockPrepararAdjunto).not.toHaveBeenCalled();
   });
 });
 
