@@ -5,6 +5,8 @@
 //   · una única definición de «quitar el bloque JSON» (antes solo la tenía la pantalla).
 // Textos PROVISIONALES.
 
+import { leerMarcasAdjuntos, notaAdjuntoParaModelo } from "@/lib/moddulo/adjuntosChat";
+
 export const LIMITE_MENSAJE_CHAT = 10_000;
 /** La pantalla muestra el contador desde aquí. */
 export const AVISO_MENSAJE_CHAT = 9_000;
@@ -64,9 +66,15 @@ export function prepararHistorialChat(persistido: unknown): MensajeContexto[] {
   const limpios: MensajeContexto[] = [];
   for (const m of lista) {
     if (m === null || typeof m !== "object") continue;
-    const { role, content } = m as { role?: unknown; content?: unknown };
+    const { role, content, adjuntos } = m as { role?: unknown; content?: unknown; adjuntos?: unknown };
     if ((role !== "user" && role !== "assistant") || typeof content !== "string") continue;
-    const texto = role === "assistant" ? quitarBloquesJson(content) : content.trim();
+    let texto = role === "assistant" ? quitarBloquesJson(content) : content.trim();
+    // Corte de adjuntos: el modelo sabe que existieron archivos en ese turno (nombre), NO lo que decían (el texto de los archivos
+    // nunca se guarda en el historial). Un envío de solo archivos queda como esa nota y no se descarta.
+    if (role === "user") {
+      const marcas = leerMarcasAdjuntos(adjuntos);
+      if (marcas.length > 0) texto = [texto, notaAdjuntoParaModelo(marcas)].filter(Boolean).join("\n");
+    }
     if (texto.length === 0) continue;
     limpios.push({ role, content: texto });
   }

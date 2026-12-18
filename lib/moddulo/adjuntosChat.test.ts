@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   LIMITES_ADJUNTOS,
   evaluarTopesTexto,
+  leerMarcasAdjuntos,
+  lineasAdjuntos,
+  marcasDeAdjuntos,
+  notaAdjuntoParaModelo,
   textoAvisoAdjuntos,
   validarArchivosElegidos,
 } from "./adjuntosChat";
@@ -40,7 +44,7 @@ describe("aviso de autorización (PROVISIONAL)", () => {
     expect(t).toContain("inteligencia artificial");
     expect(t).toContain("costo");
     expect(t).toContain("unos centavos de dólar");
-    expect(t).toContain("en los siguientes ya no tendrá el archivo");
+    expect(t).toContain("recordará que adjuntaste el archivo, pero no lo que decía");
     expect(t).toContain("vuelve a adjuntarlo");
     expect(t).toContain("quítalos antes de enviar");
   });
@@ -70,6 +74,32 @@ describe("tope de texto: por archivo y total, rechazo y nunca recorte", () => {
   });
   it("los textos de error de extracción no cuentan", () => {
     expect(evaluarTopesTexto([a("x".repeat(99_999), false)])).toBeNull();
+  });
+});
+
+describe("marcas de adjunto (nombre y tipo; nunca contenido)", () => {
+  it("se arman con nombre y tipo recortados, máximo 3, y sin otros campos", () => {
+    const m = marcasDeAdjuntos([
+      { nombre: "n".repeat(300), tipo: "t".repeat(300), url: "https://x", storagePath: "p", contenido: "secreto" } as never,
+      { nombre: "b", tipo: "text/plain" },
+      { nombre: "c", tipo: "x" },
+      { nombre: "d", tipo: "x" },
+    ]);
+    expect(m).toHaveLength(3);
+    expect(m[0].nombre).toHaveLength(120);
+    expect(m[0].tipo).toHaveLength(100);
+    expect(Object.keys(m[0]).sort()).toEqual(["nombre", "tipo"]);
+    expect(JSON.stringify(m)).not.toContain("secreto");
+  });
+  it("leer descarta lo mal formado (no lista, sin nombre, nombre vacío, no objeto)", () => {
+    expect(leerMarcasAdjuntos(undefined)).toEqual([]);
+    expect(leerMarcasAdjuntos("x")).toEqual([]);
+    expect(leerMarcasAdjuntos([null, 4, { tipo: "x" }, { nombre: "" }, { nombre: "ok", tipo: 5 }])).toEqual([{ nombre: "ok", tipo: "" }]);
+  });
+  it("líneas «📎 nombre» y nota para el modelo", () => {
+    const m = [{ nombre: "a.pdf", tipo: "application/pdf" }, { nombre: "b.png", tipo: "image/png" }];
+    expect(lineasAdjuntos(m)).toEqual(["📎 a.pdf", "📎 b.png"]);
+    expect(notaAdjuntoParaModelo(m)).toBe("[Adjuntó: a.pdf, b.png]");
   });
 });
 

@@ -8,6 +8,7 @@
 
 import type { ChatMessage } from "@/types/moddulo.types";
 import { quitarBloquesJson } from "@/lib/moddulo/chatContexto";
+import { leerMarcasAdjuntos, lineasAdjuntos } from "@/lib/moddulo/adjuntosChat";
 
 export const IDS_RESERVADOS_CHAT = ["welcome", "streaming"] as const;
 
@@ -35,12 +36,15 @@ export function analizarHistorialVisible(persistido: unknown): AnalisisHistorial
   const omitidos: OmitidosHistorial = { noObjeto: 0, sinId: 0, idRepetido: 0, rol: 0, noTextual: 0, vacio: 0 };
   for (const m of lista) {
     if (m === null || typeof m !== "object") { omitidos.noObjeto++; continue; }
-    const { id, role, content, timestamp, reasoning } = m as Record<string, unknown>;
+    const { id, role, content, timestamp, reasoning, adjuntos } = m as Record<string, unknown>;
     if (typeof id !== "string" || id.length === 0) { omitidos.sinId++; continue; }
     if (vistos.has(id)) { omitidos.idRepetido++; continue; }
     if (role !== "user" && role !== "assistant") { omitidos.rol++; continue; }
     if (typeof content !== "string") { omitidos.noTextual++; continue; }
-    const texto = role === "assistant" ? quitarBloquesJson(content) : content;
+    // Corte de adjuntos: la marca del archivo se ve como en vivo («📎 nombre» bajo el texto) y un envío de solo archivos no se omite.
+    const marcas = role === "user" ? leerMarcasAdjuntos(adjuntos) : [];
+    const base = role === "assistant" ? quitarBloquesJson(content) : content;
+    const texto = [base.trim().length > 0 ? base : "", ...lineasAdjuntos(marcas)].filter((x) => x.length > 0).join("\n");
     if (texto.trim().length === 0) { omitidos.vacio++; continue; }
     vistos.add(id);
     visibles.push({
@@ -58,9 +62,18 @@ export function mensajesVisiblesDelHistorial(persistido: unknown): ChatMessage[]
   return analizarHistorialVisible(persistido).visibles;
 }
 
-/** Limpia los bloques JSON de mensajes ya armados (F1/F3 los pasan crudos): idempotente. Omite los mensajes sin texto (burbujas vacías). */
+/** Limpia los bloques JSON y pinta las marcas de adjunto de mensajes ya armados (F1/F3 los pasan crudos): idempotente. Omite los mensajes que siguen sin texto (burbujas vacías). */
 export function sinBloquesJsonVisibles(mensajes: ChatMessage[]): ChatMessage[] {
   return mensajes
-    .map((m) => (m.role === "assistant" ? { ...m, content: quitarBloquesJson(m.content) } : m))
-    .filter((m) => m.content.trim().length > 0); // sin texto no hay burbuja (un envío de solo archivos se guarda con texto vacío)
+    .map((m) => {
+      if (m.role === "assistant") return { ...m, content: quitarBloquesJson(m.content) };
+      // F1 y F3 cargan el historial crudo: el mensaje con `adjuntos` pinta «📎 nombre» (y se quita el campo para no repetirlo
+      // si el chat se vuelve a montar con estos mismos mensajes).
+      const marcas = leerMarcasAdjuntos(m.adjuntos);
+      if (marcas.length === 0) return m;
+      const { adjuntos: _adjuntos, ...resto } = m;
+      void _adjuntos;
+      return { ...resto, content: [m.content, ...lineasAdjuntos(marcas)].filter((x) => x.length > 0).join("\n") };
+    })
+    .filter((m) => m.content.trim().length > 0); // sin texto y sin marcas no hay burbuja (un envio de solo archivos con marcas ya trae «📎 …»)
 }

@@ -638,7 +638,15 @@ export async function savePhaseReportDraft(
 export async function appendChatMessage(
   projectId: string,
   phaseId: PhaseId,
-  message: { id: string; role: "assistant" | "user"; content: string; timestamp: string; extractedData?: Record<string, unknown> }
+  message: {
+    id: string;
+    role: "assistant" | "user";
+    content: string;
+    timestamp: string;
+    extractedData?: Record<string, unknown>;
+    /** Marca de los archivos adjuntados a este mensaje (nombre y tipo; nunca contenido). */
+    adjuntos?: { nombre: string; tipo: string }[];
+  }
 ): Promise<void> {
   await adminDb.collection(COLLECTION).doc(projectId).update({
     [`phases.${phaseId}.chatHistory`]: FieldValue.arrayUnion(message),

@@ -1,7 +1,7 @@
 // app/api/moddulo/chat/[phaseId]/route.adjuntos.test.ts
 // Corte de adjuntos. Invierte, caso por caso, la caracterización escrita sobre 92c6bf8 (copia en eskemma-local/c4c-adjuntos/base/):
 // autorización exigida (409) ANTES de leer nada, topes que RECHAZAN (número, tamaño, páginas, texto) antes de la llamada al modelo,
-// archivos subidos borrados cuando se rechaza y F1 que guarda el mensaje y usa su texto.
+// archivos subidos borrados cuando se rechaza, marca de adjunto persistida y F1 que guarda el mensaje y usa su texto.
 // Modelo y lectura de archivos mockeados en todo: ninguna llamada de pago.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModduloProject } from "@/types/moddulo.types";
@@ -330,42 +330,56 @@ describe("gasto antes de rechazar por el total (la visión no se paga si el tota
   });
 });
 
-describe("mensaje del usuario en el historial (corte 1: solo el texto escrito; la marca de adjunto es del corte siguiente)", () => {
-  it("el mensaje persistido trae solo el texto escrito: nunca el contenido del archivo, la ruta ni la URL", async () => {
+describe("marca de adjunto en el historial (antes: ninguna → ahora: nombre y tipo en el mensaje del usuario)", () => {
+  it("ahora F2: el mensaje persistido trae el texto escrito y la marca {nombre, tipo}; nunca url, ruta ni contenido", async () => {
     const res = await POST(peticion("exploracion", cuerpoAdj("exploracion", {}, [adj("exploracion", "informe.pdf", "application/pdf")])), ctx("exploracion"));
     await res.text();
     const u = usuarioPersistido()!;
     expect(u.content).toBe("hola");
+    expect(u.adjuntos).toEqual([{ nombre: "informe.pdf", tipo: "application/pdf" }]);
     const texto = JSON.stringify(u);
     expect(texto).not.toContain("secreta");
     expect(texto).not.toContain("moddulo/");
     expect(texto).not.toContain("contenido del archivo");
   });
-  it("un envío solo con archivo (mensaje vacío) se acepta (se persiste con texto vacío)", async () => {
+  it("ahora: las marcas las arma el SERVIDOR; un `adjuntos` del cuerpo se ignora", async () => {
+    const res = await POST(peticion("exploracion", cuerpoAdj("exploracion", { adjuntos: [{ nombre: "inventado.exe", tipo: "x" }] })), ctx("exploracion"));
+    await res.text();
+    expect(usuarioPersistido()!.adjuntos).toEqual([{ nombre: "d.txt", tipo: "text/plain" }]);
+  });
+  it("ahora: el nombre se recorta a 120 caracteres", async () => {
+    const largo = "n".repeat(300) + ".txt";
+    const res = await POST(peticion("exploracion", cuerpoAdj("exploracion", {}, [adj("exploracion", largo)])), ctx("exploracion"));
+    await res.text();
+    expect((usuarioPersistido()!.adjuntos as { nombre: string }[])[0].nombre).toHaveLength(120);
+  });
+  it("ahora: un envío solo con archivo (mensaje vacío) se acepta y se persiste con la marca", async () => {
     const res = await POST(peticion("exploracion", cuerpoAdj("exploracion", { message: "" })), ctx("exploracion"));
     expect(res.status).toBe(200);
     await res.text();
-    expect(usuarioPersistido()).toMatchObject({ content: "" });
+    expect(usuarioPersistido()).toMatchObject({ content: "", adjuntos: [{ nombre: "d.txt", tipo: "text/plain" }] });
   });
-  it("F3: igual que F2", async () => {
+  it("ahora F3: igual que F2", async () => {
     const res = await POST(peticion("investigacion", cuerpoAdj("investigacion")), ctx("investigacion"));
     await res.text();
-    expect(usuarioPersistido()!.content).toBe("hola");
+    expect(usuarioPersistido()!.adjuntos).toEqual([{ nombre: "d.txt", tipo: "text/plain" }]);
   });
-  it("el mensaje se guarda ANTES de llamar al modelo y el texto de los archivos llega al modelo en ESTE turno", async () => {
+  it("ahora: el mensaje se guarda ANTES de llamar al modelo (como siempre) y el texto de los archivos llega al modelo en este turno", async () => {
     const res = await POST(peticion("exploracion", cuerpoAdj("exploracion")), ctx("exploracion"));
     await res.text();
     expect(mockAppend.mock.invocationCallOrder[0]).toBeLessThan(mockStream.mock.invocationCallOrder[0]);
     expect(mensajesAlModelo().at(-1)!.content).toContain("contenido del archivo");
   });
-  it("limitación declarada: en el turno SIGUIENTE el modelo no tiene el contenido (el historial guarda solo el texto escrito)", async () => {
+  it("ahora: el turno SIGUIENTE ve «[Adjuntó: d.txt]» y NO el contenido del archivo (limitación declarada)", async () => {
     mockGetProject.mockResolvedValue(proyecto([
-      { id: "1", role: "user", content: "mira esto", timestamp: "t" },
+      { id: "1", role: "user", content: "mira esto", adjuntos: [{ nombre: "d.txt", tipo: "text/plain" }], timestamp: "t" },
       { id: "2", role: "assistant", content: "Visto.", timestamp: "t" },
     ]));
     const res = await POST(peticion("exploracion", { message: "¿qué decía?", projectId: PID }), ctx("exploracion"));
     await res.text();
-    expect(JSON.stringify(mensajesAlModelo())).not.toContain("contenido del archivo");
+    const m = mensajesAlModelo();
+    expect(m[0].content).toBe("mira esto\n[Adjuntó: d.txt]");
+    expect(JSON.stringify(m)).not.toContain("contenido del archivo");
   });
 });
 
@@ -379,11 +393,11 @@ describe("F1 con archivos (H-V141: antes ignoraba el texto escrito y no guardaba
     expect(JSON.stringify(mockCreate.mock.calls[0][0])).toContain("mi comentario importante");
     expect(JSON.stringify(mockCreate.mock.calls[0][0])).toContain("contenido del archivo");
   });
-  it("ahora: el mensaje del usuario SE persiste antes de la llamada y después la confirmación del asistente", async () => {
+  it("ahora: el mensaje del usuario SE persiste (con la marca) antes de la llamada y después la confirmación del asistente", async () => {
     mockCreate.mockResolvedValueOnce(extraccion as never);
     const res = await POST(peticion("proposito", cuerpoAdj("proposito", { message: "mi comentario" })), ctx("proposito"));
     await res.text();
-    expect(usuarioPersistido()).toMatchObject({ content: "mi comentario" });
+    expect(usuarioPersistido()).toMatchObject({ content: "mi comentario", adjuntos: [{ nombre: "d.txt", tipo: "text/plain" }] });
     expect(mockAppend.mock.invocationCallOrder[0]).toBeLessThan(mockCreate.mock.invocationCallOrder[0]);
     expect(mockAppend.mock.calls.map((c) => (c[2] as { role: string }).role)).toEqual(["user", "assistant"]);
   });

@@ -97,3 +97,24 @@ describe("esperarGuardado", () => {
     vi.useRealTimers();
   });
 });
+
+
+describe("corte de adjuntos: lo que el modelo recuerda de un mensaje con archivos", () => {
+  const u = (content: string, adjuntos?: unknown) => ({ id: "x", role: "user", content, adjuntos, timestamp: "t" });
+  it("agrega «[Adjuntó: …]» al texto del usuario (el contenido del archivo nunca está en el historial)", () => {
+    const r = prepararHistorialChat([u("mira esto", [{ nombre: "a.pdf", tipo: "application/pdf" }]), { id: "y", role: "assistant", content: "ok", timestamp: "t" }]);
+    expect(r[0].content).toBe("mira esto\n[Adjuntó: a.pdf]");
+  });
+  it("un envío de solo archivos no se descarta", () => {
+    const r = prepararHistorialChat([u("", [{ nombre: "a.pdf", tipo: "x" }, { nombre: "b.txt", tipo: "x" }]), { id: "y", role: "assistant", content: "ok", timestamp: "t" }]);
+    expect(r[0].content).toBe("[Adjuntó: a.pdf, b.txt]");
+  });
+  it("sin marcas (o mal formadas) el contexto es el de siempre", () => {
+    expect(prepararHistorialChat([u("hola"), { id: "y", role: "assistant", content: "ok", timestamp: "t" }])[0].content).toBe("hola");
+    expect(prepararHistorialChat([u("hola", "basura"), { id: "y", role: "assistant", content: "ok", timestamp: "t" }])[0].content).toBe("hola");
+  });
+  it("una marca en un mensaje del asistente se ignora", () => {
+    const r = prepararHistorialChat([u("hola"), { id: "y", role: "assistant", content: "ok", adjuntos: [{ nombre: "a" }], timestamp: "t" }]);
+    expect(r[1].content).toBe("ok");
+  });
+});

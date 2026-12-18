@@ -6,7 +6,7 @@ import { getPhaseSystemPrompt } from "@/lib/ai/phases/prompts";
 import { appendChatMessage, getProject } from "@/lib/moddulo/project";
 import { buildPhaseContext } from "@/lib/moddulo/knowledge-injector";
 import { borrarAdjuntosRechazados, leerAdjuntosDelChat, rechazoPorNumero } from "@/lib/moddulo/extraerAdjuntosChat";
-import { MENSAJE_REQUIERE_AUTORIZACION_ADJUNTOS, MOTIVO_ADJUNTOS } from "@/lib/moddulo/adjuntosChat";
+import { MENSAJE_REQUIERE_AUTORIZACION_ADJUNTOS, MOTIVO_ADJUNTOS, marcasDeAdjuntos } from "@/lib/moddulo/adjuntosChat";
 import { autorizaIA, cuerpoRequiereAutorizacionIA } from "@/lib/moddulo/autorizacionIA";
 import { LIMITE_MENSAJE_CHAT, esperarGuardado, prepararHistorialChat } from "@/lib/moddulo/chatContexto";
 import { sonAdjuntosDeUsuario } from "@/lib/moddulo/storagePathAuth";
@@ -223,6 +223,8 @@ export async function POST(
         role: "user",
         content: message,
         timestamp: new Date().toISOString(),
+        // Marca del archivo (nombre y tipo, nunca el contenido), armada AQUÍ a partir de los adjuntos validados.
+        ...(hayAdjuntos ? { adjuntos: marcasDeAdjuntos(attachments!) } : {}),
       })
     );
     if (!guardoUsuario) console.error("[chat/route] No se confirmó el guardado del mensaje de usuario");
@@ -476,7 +478,7 @@ async function handleXpctoExtraction(
       );
     }
 
-    // H-V141: el mensaje de la persona se guarda y su texto viaja con los documentos; antes se ignoraba.
+    // H-V141: el mensaje de la persona se guarda (con la marca de sus archivos) y su texto viaja con los documentos; antes se ignoraba.
     // Se espera el guardado ANTES de llamar al modelo, como en F2 y F3.
     const guardoUsuario = await esperarGuardado(
       appendChatMessage(projectId, "proposito", {
@@ -484,6 +486,7 @@ async function handleXpctoExtraction(
         role: "user",
         content: message,
         timestamp: new Date().toISOString(),
+        adjuntos: marcasDeAdjuntos(attachments),
       })
     );
     if (!guardoUsuario) console.error("[chat/route] No se confirmó el guardado del mensaje de usuario (extracción)");

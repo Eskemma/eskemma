@@ -101,3 +101,39 @@ describe("corte de adjuntos 1: un envío de solo archivos se guarda con texto va
     expect(sinBloquesJsonVisibles(e)).toEqual(e);
   });
 });
+
+describe("corte de adjuntos: la marca se ve como en vivo y no se omite un envío de solo archivos", () => {
+  const conAdj = (id: string, content: string, adjuntos: unknown) => ({ id, role: "user", content, adjuntos, timestamp: "t" });
+  it("el texto va seguido de una línea «📎 nombre» por archivo", () => {
+    const v = mensajesVisiblesDelHistorial([conAdj("1", "mira", [{ nombre: "a.pdf", tipo: "application/pdf" }, { nombre: "b.png", tipo: "image/png" }])]);
+    expect(v[0].content).toBe("mira\n📎 a.pdf\n📎 b.png");
+  });
+  it("un envío con texto vacío pero con adjuntos NO se omite", () => {
+    const v = mensajesVisiblesDelHistorial([conAdj("1", "", [{ nombre: "a.pdf", tipo: "x" }])]);
+    expect(v.map((m) => m.content)).toEqual(["📎 a.pdf"]);
+  });
+  it("sin marcas, un texto vacío sigue omitiéndose", () => {
+    expect(mensajesVisiblesDelHistorial([conAdj("1", "", undefined)])).toEqual([]);
+    expect(mensajesVisiblesDelHistorial([conAdj("1", "", [{ tipo: "x" }])])).toEqual([]);
+  });
+  it("la marca no cambia el conteo por causa y la pantalla no recibe el campo `adjuntos`", () => {
+    const r = analizarHistorialVisible([conAdj("1", "", [{ nombre: "a", tipo: "x" }])]);
+    expect(r.omitidos.vacio).toBe(0);
+    expect(r.visibles[0]).not.toHaveProperty("adjuntos");
+  });
+  it("una marca en un mensaje del asistente se ignora", () => {
+    const v = mensajesVisiblesDelHistorial([{ id: "1", role: "assistant", content: "ok", adjuntos: [{ nombre: "a", tipo: "x" }], timestamp: "t" }]);
+    expect(v[0].content).toBe("ok");
+  });
+  it("F1 y F3 (historial crudo): sinBloquesJsonVisibles pinta «📎» y quita el campo para no repetirlo al remontar", () => {
+    const crudo = [{ id: "1", role: "user" as const, content: "mira", adjuntos: [{ nombre: "a.pdf", tipo: "x" }], timestamp: "t" }];
+    const una = sinBloquesJsonVisibles(crudo);
+    expect(una[0].content).toBe("mira\n📎 a.pdf");
+    expect(una[0]).not.toHaveProperty("adjuntos");
+    expect(sinBloquesJsonVisibles(una)[0].content).toBe("mira\n📎 a.pdf");
+  });
+  it("los mensajes de la sesión (con «📎» ya en el texto y sin campo) no se tocan", () => {
+    const vivo = [{ id: "1", role: "user" as const, content: "hola\n📎 a.pdf", timestamp: "t" }];
+    expect(sinBloquesJsonVisibles(vivo)).toEqual(vivo);
+  });
+});

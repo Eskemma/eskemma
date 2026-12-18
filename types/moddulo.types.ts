@@ -179,6 +179,8 @@ export interface ChatMessage {
   timestamp: string; // ISO string
   extractedData?: Record<string, unknown>;
   reasoning?: string; // Trazabilidad: por qué Moddulo tomó esta decisión o extrajo este dato
+  /** Archivos que la persona adjuntó a ESTE mensaje (solo nombre y tipo; nunca contenido, ruta ni URL). */
+  adjuntos?: { nombre: string; tipo: string }[];
 }
 
 // ==========================================
