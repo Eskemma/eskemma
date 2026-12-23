@@ -18,6 +18,7 @@ import { PHASE_ORDER } from "@/types/moddulo.types";
 import { filtrarExtraccionChat } from "@/lib/moddulo/projectPatch";
 import { eventoErrorChat, lineaFalloModeloChat, textoFalloChat } from "@/lib/moddulo/falloModeloChat";
 import { descripcionError } from "@/lib/moddulo/registroModelo";
+import { construirEntradasAdjuntosF2, entradasNuevasAdjuntosF2, type EntradaAdjuntoF2 } from "@/lib/moddulo/archivosAdjuntosF2";
 
 // H-V127: la respuesta más larga (4096 tokens a ~50 tok/s) tarda ≈ 80 s; 120 s deja margen y acota una llamada colgada a 2
 // minutos (el SDK espera hasta 10). Las demás rutas que llaman al modelo declaran 300 porque generan documentos enteros.
@@ -178,19 +179,26 @@ export async function POST(
           : "";
         userMessageContent = failedNote + attachmentTexts + (message ? `\n\n---\n\n${message}` : "");
       }
-      // Guardar refs + texto extraído en F2 (fire-and-forget)
+      // Guardar refs + extracto en F2 (fire-and-forget). H-V154: solo se agrega lo que no está ya (por huella del extracto), así un
+      // reintento o un reenvío del mismo archivo no lo duplica; la lectura y la escritura van en UNA transacción.
       if (phaseId === "exploracion") {
-        const entries = attachments.map((a, i) => ({
-          nombre: a.nombre,
-          url: a.url,
-          tipo: a.tipo,
-          cargadoEn: new Date().toISOString(),
-          textoExtraido: perFileTexts[i].substring(0, 4000),
-        }));
-        adminDb.collection("moddulo_projects").doc(projectId).update({
-          "phases.exploracion.archivosAdjuntos": FieldValue.arrayUnion(...entries),
-          updatedAt: FieldValue.serverTimestamp(),
-        }).catch((err) => console.error("[chat/route] Error guardando adjuntos F2:", err));
+        const candidatas = construirEntradasAdjuntosF2(attachments, perFileTexts, new Date().toISOString());
+        const ref = adminDb.collection("moddulo_projects").doc(projectId);
+        adminDb
+          .runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            const existentes =
+              ((snap.data() as { phases?: { exploracion?: { archivosAdjuntos?: EntradaAdjuntoF2[] } } } | undefined)?.phases?.exploracion
+                ?.archivosAdjuntos) ?? [];
+            const nuevas = entradasNuevasAdjuntosF2(existentes, candidatas);
+            if (nuevas.length === 0) return;
+            tx.update(ref, {
+              "phases.exploracion.archivosAdjuntos": [...existentes, ...nuevas],
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+          })
+          // Solo clase y estado: el objeto del error puede citar el cuerpo del proveedor o datos del proyecto (H-V155).
+          .catch((err) => console.error(`[chat/route] error_guardando_adjuntos_f2 ${descripcionError(err)}`));
       }
     }
 
