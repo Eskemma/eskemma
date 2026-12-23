@@ -11,6 +11,7 @@ import type { ChatMessage, PhaseId, ChatAttachment } from "@/types/moddulo.types
 import { estadoLongitudMensaje, quitarBloquesJson } from "@/lib/moddulo/chatContexto";
 import { sinBloquesJsonVisibles } from "@/lib/moddulo/chatHistorialVisible";
 import { ETIQUETA_ENVIAR_CON_ARCHIVOS, textoAvisoAdjuntos, validarArchivosElegidos } from "@/lib/moddulo/adjuntosChat";
+import { contenidoFalloVisible } from "@/lib/moddulo/falloModeloChat";
 
 interface ModduloChatProps {
   phaseId: PhaseId;
@@ -187,6 +188,8 @@ export default function ModduloChat({
       const decoder = new TextDecoder();
       let fullContent = "";
       let lastReasoning: string | undefined;
+      // H-V150: aviso de error del servidor (falló el modelo). No llega `done`: el texto parcial NO es una respuesta del asistente.
+      let falloMensaje: string | null = null;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -210,6 +213,8 @@ export default function ModduloChat({
             } else if (parsed.type === "extracted-data" && parsed.extractedData) {
               lastReasoning = parsed.reasoning ?? undefined;
               onDataExtracted?.(parsed.extractedData);
+            } else if (parsed.type === "error" && typeof parsed.mensaje === "string") {
+              falloMensaje = parsed.mensaje;
             } else if (parsed.type === "done") {
               const assistantMessage: ChatMessage = {
                 id: crypto.randomUUID(),
@@ -225,6 +230,16 @@ export default function ModduloChat({
             // línea malformada, ignorar
           }
         }
+      }
+      if (falloMensaje !== null) {
+        // La burbuja con el texto parcial (si lo hubo) y el aviso se muestra, pero no se guarda; lo escrito vuelve al cuadro.
+        const aviso = falloMensaje;
+        setMessages((prev) => [
+          ...prev,
+          { id: crypto.randomUUID(), role: "assistant", content: contenidoFalloVisible(filterJsonBlocks(fullContent), aviso), timestamp: new Date().toISOString() },
+        ]);
+        setStreamingContent("");
+        setInput((actual) => (actual === "" ? textoEnviado : actual));
       }
     } catch (error) {
       console.error("[ModduloChat] Error:", error);

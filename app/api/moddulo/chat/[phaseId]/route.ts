@@ -16,6 +16,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import type { PhaseId, ChatRequest, ChatAttachment, XPCTO, PIPItem, TareaPIP } from "@/types/moddulo.types";
 import { PHASE_ORDER } from "@/types/moddulo.types";
 import { filtrarExtraccionChat } from "@/lib/moddulo/projectPatch";
+import { eventoErrorChat, lineaFalloModeloChat, textoFalloChat } from "@/lib/moddulo/falloModeloChat";
+import { descripcionError } from "@/lib/moddulo/registroModelo";
 
 // H-V127: la respuesta más larga (4096 tokens a ~50 tok/s) tarda ≈ 80 s; 120 s deja margen y acota una llamada colgada a 2
 // minutos (el SDK espera hasta 10). Las demás rutas que llaman al modelo declaran 300 porque generan documentos enteros.
@@ -238,129 +240,161 @@ export async function POST(
     });
 
     // Crear ReadableStream para el cliente
+    // H-V150: el cuerpo de `start()` lleva su PROPIO try/catch (el de la ruta ya terminó cuando esto corre). Un fallo del modelo es
+    // un evento `error` + una línea de registro con la clase, nunca una excepción: el flujo SIEMPRE se cierra. Una desconexión del
+    // cliente (enqueue/close lanzan) NO es un fallo del modelo: se deja de enviar y el turno sigue hasta guardarse.
+    let clienteConectado = true;
     const readableStream = new ReadableStream({
+      cancel() {
+        clienteConectado = false;
+      },
       async start(controller) {
         const encoder = new TextEncoder();
         let fullText = "";
-
-        for await (const chunk of stream) {
-          if (
-            chunk.type === "content_block_delta" &&
-            chunk.delta.type === "text_delta"
-          ) {
-            const text = chunk.delta.text;
-            fullText += text;
-            controller.enqueue(
-              encoder.encode(`data: ${JSON.stringify({ type: "text", content: text })}\n\n`)
-            );
-          }
-        }
-
-        // Al terminar el stream, intentar extraer datos estructurados
-        let { extractedData, reasoning } = extractDataFromResponse(fullText, phaseId as PhaseId);
-
-        // Guard de grounding: cifras/fechas que el usuario no dio (en ninguna
-        // forma equivalente) se descartan ANTES de emitirse al cliente y de
-        // escribirse a Firestore — la escritura de abajo es el único efecto
-        // irreversible de este chat. La fuente de "lo que el usuario dijo" es el
-        // historial PERSISTIDO (no el chatHistory que manda el cliente).
-        // Forense 26-09-18: "~170,000 representantes" y "2030-06-01" inventados.
-        if (extractedData) {
+        const enviar = (obj: unknown): void => {
+          if (!clienteConectado) return;
           try {
-            const historialFase = project.phases?.[phaseId as PhaseId]?.chatHistory ?? [];
-            const grounding = filtrarExtraccionSinRespaldo(extractedData, {
-              mensajesUsuarioPrevios: historialFase.filter((m) => m.role === "user").map((m) => m.content),
-              mensajeActual: message,
-              textoAdjuntos,
-              textosContexto: [
-                JSON.stringify(mergedXpctoContext ?? {}),
-                JSON.stringify(currentFormData ?? {}),
-                ...textosDeDocumentosPersistidos,
-              ],
-              ultimoMensajeAsistente: [...historialFase].reverse().find((m) => m.role === "assistant")?.content,
-            });
-            if (grounding.rechazados.length > 0) {
-              console.warn(
-                "[chat/route] extractedData sin respaldo descartado:",
-                phaseId,
-                grounding.rechazados.map((r) => `${r.clave} → ${r.sinRespaldo.join(" | ")}`)
-              );
-              // Sin este aviso el modelo habría dicho que registró un dato que
-              // nunca se guardó.
-              const aviso = construirAvisoRechazo(grounding.rechazados);
-              fullText += aviso;
-              controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ type: "text", content: aviso })}\n\n`)
-              );
-              extractedData = Object.keys(grounding.aceptados).length > 0 ? grounding.aceptados : null;
-              if (!extractedData) reasoning = null;
-            }
-          } catch (err) {
-            // Fail-closed: si el guard falla, NO se persiste nada de esta
-            // extracción (el chat sigue). Mejor perder un dato que escribir
-            // uno sin verificar.
-            console.error("[chat/route] Error en guard de grounding — extracción descartada:", err);
-            extractedData = null;
-            reasoning = null;
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+          } catch {
+            clienteConectado = false;
           }
-        }
-
-        if (extractedData && Object.keys(extractedData).length > 0) {
-          controller.enqueue(
-            encoder.encode(
-              `data: ${JSON.stringify({ type: "extracted-data", extractedData, reasoning })}\n\n`
-            )
-          );
-        }
-
-        // Guardar el mensaje de Moddulo en Firestore (sin bloquear el stream)
-        // Omit optional fields when falsy — Firestore rejects undefined in arrayUnion
-        const assistantMessage = {
-          id: crypto.randomUUID(),
-          role: "assistant" as const,
-          content: fullText,
-          timestamp: new Date().toISOString(),
-          ...(extractedData && Object.keys(extractedData).length > 0 ? { extractedData } : {}),
-          ...(reasoning ? { reasoning } : {}),
+        };
+        const cerrar = (): void => {
+          try {
+            controller.close();
+          } catch {
+            // el cliente ya se fue o el flujo ya estaba cerrado
+          }
         };
 
-        // H-V127: se espera ANTES de cerrar el flujo (el entorno puede cortar al terminar la respuesta y el siguiente turno
-        // leería un historial sin esta respuesta).
-        const guardados: Promise<unknown>[] = [appendChatMessage(projectId, phaseId as PhaseId, assistantMessage)];
-
-        // Auto-persistencia de datos extraídos por fase:
-        // - F1: campos xpcto.* → project.xpcto (dot-notation)
-        // - F2+: campos pestl.*, semaforo.*, hipotesis.*, etc. → phases[phaseId].data (dot-notation)
-        if (extractedData && Object.keys(extractedData).length > 0) {
-          // H-M5 (26-10-07): el sufijo de estas claves lo controla el MODELO (y, vía inyección en
-          // el mensaje del usuario, el usuario): solo se persisten las 8 rutas de XPCTO y, en F2,
-          // las hojas del formulario real. Lo demás se descarta (se registra solo el NOMBRE).
-          const { xpctoUpdates, phaseDataUpdates, descartadas } = filtrarExtraccionChat(
-            extractedData,
-            phaseId as PhaseId
-          );
-          if (descartadas.length > 0) {
-            console.warn("[chat/route] claves extraídas descartadas por no ser rutas válidas:", descartadas);
+        try {
+          let falloDelModelo: { err: unknown } | null = null;
+          try {
+            for await (const chunk of stream) {
+              if (
+                chunk.type === "content_block_delta" &&
+                chunk.delta.type === "text_delta"
+              ) {
+                const text = chunk.delta.text;
+                fullText += text;
+                enviar({ type: "text", content: text });
+              }
+            }
+          } catch (err) {
+            falloDelModelo = { err };
           }
 
-          const combinedUpdates = { ...xpctoUpdates, ...phaseDataUpdates };
-          if (Object.keys(combinedUpdates).length > 0) {
-            guardados.push(
-              adminDb
-                .collection("moddulo_projects")
-                .doc(projectId)
-                .update({ ...combinedUpdates, updatedAt: FieldValue.serverTimestamp() })
+          if (falloDelModelo) {
+            // Solo se registra la clase, el status y la causa. La respuesta parcial NO se guarda como del asistente ni se extraen datos
+            // de ella; el mensaje de la persona ya quedó guardado (H-V127) y lo que se subió se conserva.
+            console.error(lineaFalloModeloChat(falloDelModelo.err, phaseId, fullText ? "tras_texto" : "antes_del_primer_chunk"));
+            enviar(eventoErrorChat(falloDelModelo.err, hayAdjuntos, fullText.length > 0));
+            return;
+          }
+
+          // Al terminar el stream, intentar extraer datos estructurados
+          let { extractedData, reasoning } = extractDataFromResponse(fullText, phaseId as PhaseId);
+
+          // Guard de grounding: cifras/fechas que el usuario no dio (en ninguna
+          // forma equivalente) se descartan ANTES de emitirse al cliente y de
+          // escribirse a Firestore — la escritura de abajo es el único efecto
+          // irreversible de este chat. La fuente de "lo que el usuario dijo" es el
+          // historial PERSISTIDO (no el chatHistory que manda el cliente).
+          // Forense 26-09-18: "~170,000 representantes" y "2030-06-01" inventados.
+          if (extractedData) {
+            try {
+              const historialFase = project.phases?.[phaseId as PhaseId]?.chatHistory ?? [];
+              const grounding = filtrarExtraccionSinRespaldo(extractedData, {
+                mensajesUsuarioPrevios: historialFase.filter((m) => m.role === "user").map((m) => m.content),
+                mensajeActual: message,
+                textoAdjuntos,
+                textosContexto: [
+                  JSON.stringify(mergedXpctoContext ?? {}),
+                  JSON.stringify(currentFormData ?? {}),
+                  ...textosDeDocumentosPersistidos,
+                ],
+                ultimoMensajeAsistente: [...historialFase].reverse().find((m) => m.role === "assistant")?.content,
+              });
+              if (grounding.rechazados.length > 0) {
+                console.warn(
+                  "[chat/route] extractedData sin respaldo descartado:",
+                  phaseId,
+                  grounding.rechazados.map((r) => `${r.clave} → ${r.sinRespaldo.join(" | ")}`)
+                );
+                // Sin este aviso el modelo habría dicho que registró un dato que
+                // nunca se guardó.
+                const aviso = construirAvisoRechazo(grounding.rechazados);
+                fullText += aviso;
+                enviar({ type: "text", content: aviso });
+                extractedData = Object.keys(grounding.aceptados).length > 0 ? grounding.aceptados : null;
+                if (!extractedData) reasoning = null;
+              }
+            } catch (err) {
+              // Fail-closed: si el guard falla, NO se persiste nada de esta
+              // extracción (el chat sigue). Mejor perder un dato que escribir
+              // uno sin verificar.
+              console.error("[chat/route] Error en guard de grounding — extracción descartada:", err);
+              extractedData = null;
+              reasoning = null;
+            }
+          }
+
+          if (extractedData && Object.keys(extractedData).length > 0) {
+            enviar({ type: "extracted-data", extractedData, reasoning });
+          }
+
+          // Guardar el mensaje de Moddulo en Firestore (sin bloquear el stream)
+          // Omit optional fields when falsy — Firestore rejects undefined in arrayUnion
+          const assistantMessage = {
+            id: crypto.randomUUID(),
+            role: "assistant" as const,
+            content: fullText,
+            timestamp: new Date().toISOString(),
+            ...(extractedData && Object.keys(extractedData).length > 0 ? { extractedData } : {}),
+            ...(reasoning ? { reasoning } : {}),
+          };
+
+          // H-V127: se espera ANTES de cerrar el flujo (el entorno puede cortar al terminar la respuesta y el siguiente turno
+          // leería un historial sin esta respuesta).
+          const guardados: Promise<unknown>[] = [appendChatMessage(projectId, phaseId as PhaseId, assistantMessage)];
+
+          // Auto-persistencia de datos extraídos por fase:
+          // - F1: campos xpcto.* → project.xpcto (dot-notation)
+          // - F2+: campos pestl.*, semaforo.*, hipotesis.*, etc. → phases[phaseId].data (dot-notation)
+          if (extractedData && Object.keys(extractedData).length > 0) {
+            // H-M5 (26-10-07): el sufijo de estas claves lo controla el MODELO (y, vía inyección en
+            // el mensaje del usuario, el usuario): solo se persisten las 8 rutas de XPCTO y, en F2,
+            // las hojas del formulario real. Lo demás se descarta (se registra solo el NOMBRE).
+            const { xpctoUpdates, phaseDataUpdates, descartadas } = filtrarExtraccionChat(
+              extractedData,
+              phaseId as PhaseId
             );
+            if (descartadas.length > 0) {
+              console.warn("[chat/route] claves extraídas descartadas por no ser rutas válidas:", descartadas);
+            }
+
+            const combinedUpdates = { ...xpctoUpdates, ...phaseDataUpdates };
+            if (Object.keys(combinedUpdates).length > 0) {
+              guardados.push(
+                adminDb
+                  .collection("moddulo_projects")
+                  .doc(projectId)
+                  .update({ ...combinedUpdates, updatedAt: FieldValue.serverTimestamp() })
+              );
+            }
           }
+
+          const confirmados = await Promise.all(guardados.map((g) => esperarGuardado(g)));
+          if (confirmados.some((ok) => !ok)) console.error("[chat/route] No se confirmó el guardado de la respuesta o de sus datos");
+
+          enviar({ type: "done" });
+        } catch (err) {
+          // Un error DESPUÉS de la respuesta (no del modelo): se registra la clase y la persona recibe el aviso genérico.
+          console.error(`[chat/route] error_interno ${descripcionError(err)} fase=${phaseId}`);
+          enviar({ type: "error", causa: "otro", mensaje: textoFalloChat("otro", hayAdjuntos), parcial: fullText.length > 0 });
+        } finally {
+          cerrar();
         }
-
-        const confirmados = await Promise.all(guardados.map((g) => esperarGuardado(g)));
-        if (confirmados.some((ok) => !ok)) console.error("[chat/route] No se confirmó el guardado de la respuesta o de sus datos");
-
-        controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify({ type: "done" })}\n\n`)
-        );
-        controller.close();
       },
     });
 
@@ -383,6 +417,20 @@ export async function POST(
 // ==========================================
 // ADJUNTOS — EXTRACCIÓN DE TEXTO
 // ==========================================
+
+/** H-V150: el mismo evento `error` del chat (causa y texto por causa, con la nota de archivos) y el flujo cerrado, sin `done`. */
+function streamErrorEventoSSE(err: unknown): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    start(c) {
+      c.enqueue(encoder.encode(`data: ${JSON.stringify(eventoErrorChat(err, true, false))}\n\n`));
+      c.close();
+    },
+  });
+  return new Response(stream, {
+    headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" },
+  });
+}
 
 function streamErrorSSE(message: string): Response {
   const encoder = new TextEncoder();
@@ -503,12 +551,20 @@ async function handleXpctoExtraction(
       if (failedFiles.length > 0) console.log("[XPCTO extraction] archivos fallidos:", failedFiles);
     }
 
-    const extraction = await anthropic.messages.create({
-      model: CLAUDE_MODEL,
-      max_tokens: 2000,
-      system: XPCTO_EXTRACTION_SYSTEM,
-      messages: [{ role: "user", content: contenidoParaClaude }],
-    });
+    // H-V150: SOLO la llamada al modelo produce el evento de error del servicio de IA; descarga, lectura, guardado y
+    // parseo conservan el texto de siempre (catch de abajo), para no decir «problema con la IA» de algo que no lo fue.
+    let extraction: Awaited<ReturnType<typeof anthropic.messages.create>>;
+    try {
+      extraction = await anthropic.messages.create({
+        model: CLAUDE_MODEL,
+        max_tokens: 2000,
+        system: XPCTO_EXTRACTION_SYSTEM,
+        messages: [{ role: "user", content: contenidoParaClaude }],
+      });
+    } catch (errModelo) {
+      console.error(lineaFalloModeloChat(errModelo, "proposito", "antes_del_primer_chunk", "fallo_extraccion_xpcto"));
+      return streamErrorEventoSSE(errModelo);
+    }
 
     let rawText = extraction.content[0].type === "text" ? extraction.content[0].text : "{}";
 
@@ -569,7 +625,9 @@ async function handleXpctoExtraction(
 
     return new Response(readableStream, { headers: SSE_HEADERS });
   } catch (error) {
-    console.error("[chat/route] Error en extracción XPCTO:", error);
+    // H-V150: fallo que NO es la llamada al modelo (descarga, lectura, guardado, parseo): texto de siempre y registro de solo clase
+    // (antes se imprimía el objeto del error completo, que puede citar el cuerpo del proveedor).
+    console.error(`[chat/route] error_interno_extraccion_xpcto ${descripcionError(error)}`);
     return streamErrorSSE("Hubo un error al procesar el documento. ¿Puedes intentarlo de nuevo?");
   }
 }
