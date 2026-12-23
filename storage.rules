@@ -31,8 +31,21 @@ service firebase.storage {
     }
 
     // ========== ADJUNTOS DE MODDULO ==========
-    match /moddulo/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // Las reglas `allow` que se traslapan se combinan con OR y NO existe «deny»: una regla más estricta debajo de una amplia no
+    // quita nada. Por eso la regla amplia ya no cubre la carpeta `documentos` (carpeta != 'documentos') y esa carpeta tiene su propia
+    // regla, que solo deja CREAR un objeto provisional de hasta 50 MB (sin leer, sin sobrescribir, sin borrar desde el navegador).
+    // Lo definitivo de `documentos/` lo escribe y lo lee solo el servidor (Admin SDK, que ignora estas reglas).
+    // Rutas de escritura del cliente hoy: moddulo/{uid}/{proyecto}/fases/... y moddulo/{uid}/{proyecto}/f3/... (profundidad >= 4).
+    match /moddulo/{userId}/{proyecto}/{carpeta}/{resto=**} {
+      allow read, write: if request.auth != null
+                         && request.auth.uid == userId
+                         && carpeta != 'documentos';
+    }
+
+    match /moddulo/{userId}/{proyecto}/documentos/subidas/{subidaId} {
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.size <= 50 * 1024 * 1024;
     }
 
   }
