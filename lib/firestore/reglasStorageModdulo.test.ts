@@ -4,7 +4,8 @@
 // Por qué existe: las reglas `allow` que se traslapan se combinan con OR y no hay «deny». Con la regla anterior
 // `match /moddulo/{userId}/{allPaths=**} { allow read, write }` cualquier regla más estricta debajo de `documentos/` habría sido letra
 // muerta (el dueño seguía pudiendo leer, sobrescribir y borrar). Aquí se fija que la regla amplia EXCLUYE `documentos`, que esa carpeta
-// solo permite CREAR objetos provisionales bajo `documentos/subidas/` con tope de 50 MB, que no hay un comodín global que traslape con
+// solo permite CREAR objetos NUEVOS provisionales bajo `documentos/subidas/` con tope de 50 MB (`resource == null`: sobrescribir el contenido
+// de un objeto existente también cuenta como `create`, lo que mostró el bloque R en producción), que no hay un comodín global que traslape con
 // `moddulo/**` y que el resto de las reglas no cambió. Además, el cliente nunca debe pedir la dirección de descarga en `documentos/`
 // (el SDK la pide con un permiso de LECTURA que esa carpeta no da).
 import { describe, expect, it } from "vitest";
@@ -29,7 +30,7 @@ const REGLAS = readFileSync(join(process.cwd(), "storage.rules"), "utf8");
 const AMPLIA =
   "match/moddulo/{userId}/{proyecto}/{carpeta}/{resto=**}{allowread,write:ifrequest.auth!=null&&request.auth.uid==userId&&carpeta!='documentos';}";
 const SUBIDAS =
-  "match/moddulo/{userId}/{proyecto}/documentos/subidas/{subidaId}{allowcreate:ifrequest.auth!=null&&request.auth.uid==userId&&request.resource.size<=50*1024*1024;}";
+  "match/moddulo/{userId}/{proyecto}/documentos/subidas/{subidaId}{allowcreate:ifrequest.auth!=null&&request.auth.uid==userId&&resource==null&&request.resource.size<=50*1024*1024;}";
 // Las reglas que NO cambian en este corte, fijadas tal cual estaban.
 const SIN_CAMBIO = [
   'match/sefix/{allPaths=**}{allowread:iftrue;allowwrite:ifrequest.auth!=null&&(request.auth.token.role=="admin"||request.auth.token.admin==true);}',
@@ -52,6 +53,15 @@ describe("storage.rules — Moddulo", () => {
 
   it("la regla amplia excluye `documentos`", () => {
     expect(n).toContain("carpeta!='documentos'");
+  });
+
+  it("`create` exige que el objeto NO exista (`resource == null`): sobrescribir contenido también es `create` y con «solo create» se dejaba sobrescribir", () => {
+    const bloque = n.slice(n.indexOf("match/moddulo/{userId}/{proyecto}/documentos/"));
+    expect(bloque).toContain("allowcreate:");
+    expect(bloque).toContain("&&resource==null&&");
+    // Y la condición está DENTRO de la regla de `create` (no en un comentario ni en otra regla).
+    const regla = bloque.slice(bloque.indexOf("allowcreate:"), bloque.indexOf(";", bloque.indexOf("allowcreate:")));
+    expect(regla).toContain("resource==null");
   });
 
   it("la carpeta `documentos` solo permite CREAR bajo `subidas/`: sin read, update ni delete, con tope de 50 MB", () => {
