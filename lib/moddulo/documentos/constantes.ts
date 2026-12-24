@@ -73,6 +73,16 @@ export const COLUMNAS_MAX = 16_384;
 // ── Proyecto y subida (los usan 1a-1 y 1a-2; provisional) ─────────────────────────────────────────────────────────────
 export const TOPES_PROYECTO = { visibles: 40, versionesPorNombre: 10, total: 120, subidasPendientes: 10 } as const;
 export const VIGENCIA_SUBIDA_MS = 30 * 60_000;
+/** Subidas pendientes por PERSONA y proyecto (se suma al tope por proyecto de `TOPES_PROYECTO.subidasPendientes`). Decisión de Raúl (1a-1). */
+export const SUBIDAS_PENDIENTES_POR_PERSONA = 5;
+/**
+ * Lease de `registrar` sobre una subida (1a-1; lo usa 1b). 3 min, MAYOR que el `maxDuration` de la ruta (120 s): así una ruta que tarde justo el máximo
+ * no permite que otro proceso reclame la misma subida. Se toma el semáforo ANTES de reclamar, de modo que el lease solo cubre trabajo real, no la espera.
+ */
+export const LEASE_REGISTRO_MS = 3 * 60_000;
+/** Barrido oportunista de subidas expiradas dentro de `solicitar-subida`: a lo más estos elementos y este tiempo (no puede alargar ni romper la ruta). */
+export const BARRIDO_MAX_ELEMENTOS = 20;
+export const BARRIDO_PRESUPUESTO_MS = 2_000;
 /** Ingestas simultáneas por instancia; se deriva de la memoria medida (pico individual 457 MB frente a 2 GB de Hobby): ver CLAUDE.md. */
 export const INGESTAS_SIMULTANEAS = 1;
 export const ESPERA_SEMAFORO_MS = 20_000;

@@ -209,7 +209,7 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
         await ref.set(data);
         return ref;
       }),
-      where: (field: string, _op: "==", value: unknown) => queryRef(path, [[field, value]]),
+      where: (field: string, op: OperadorWhere, value: unknown) => queryRef(path, [[field, value, op]]),
       // Lista los hijos directos (sin filtros) — lo usa el candado de reemplazo del dvs
       // para leer f3Resultados, también dentro de una transacción (tx.get(coleccion)).
       get: () => queryRef(path, []).get(),
@@ -232,17 +232,26 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
     const bv = ms(b) as string | number;
     return av === bv ? 0 : av < bv ? -1 : 1;
   };
+  // C1a-1a (aditivo): operadores de comparación (`<`, `<=`, `>`, `>=`) e `in`; el `==` de siempre queda igual.
+  type OperadorWhere = "==" | "<" | "<=" | ">" | ">=" | "in";
+  const cumpleWhere = (valor: unknown, op: OperadorWhere, esperado: unknown): boolean => {
+    if (op === "==") return valor === esperado;
+    if (op === "in") return Array.isArray(esperado) && esperado.includes(valor);
+    if (valor === undefined || valor === null) return false;
+    const c = comparar(valor, esperado);
+    return op === "<" ? c < 0 : op === "<=" ? c <= 0 : op === ">" ? c > 0 : c >= 0;
+  };
   function queryRef(
     path: string,
-    clauses: [string, unknown][],
+    clauses: [string, unknown, OperadorWhere?][],
     order?: { field: string; dir: "asc" | "desc" },
     limitN?: number,
     cursor?: { valor: unknown },
     campos?: string[]
   ) {
     const self = {
-      where: (field: string, _op: "==", value: unknown) =>
-        queryRef(path, [...clauses, [field, value]], order, limitN, cursor, campos),
+      where: (field: string, op: OperadorWhere, value: unknown) =>
+        queryRef(path, [...clauses, [field, value, op]], order, limitN, cursor, campos),
       orderBy: (field: string, dir: "asc" | "desc" = "asc") => queryRef(path, clauses, { field, dir }, limitN, cursor, campos),
       limit: (n: number) => queryRef(path, clauses, order, n, cursor, campos),
       startAfter: (valor: unknown) => queryRef(path, clauses, order, limitN, { valor }, campos),
@@ -251,9 +260,9 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
         let docs = [...store.entries()]
           .filter(([p]) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes("/"))
           .filter(([, data]) =>
-            clauses.every(([f, v]) => (data as Record<string, unknown> | undefined)?.[f] === v)
+            clauses.every(([f, v, op]) => cumpleWhere((data as Record<string, unknown> | undefined)?.[f], op ?? "==", v))
           )
-          .map(([p, data]) => ({ id: p.split("/").at(-1) as string, data: () => data }));
+          .map(([p, data]) => ({ id: p.split("/").at(-1) as string, data: () => data, ref: docRef(p) }));
         if (order) {
           const { field, dir } = order;
           docs = [...docs].sort((a, b) => {
@@ -275,6 +284,7 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
         if (campos) {
           docs = docs.map((d) => ({
             id: d.id,
+            ref: d.ref,
             data: () => {
               const full = d.data() as Record<string, unknown> | undefined;
               if (!full) return full;
