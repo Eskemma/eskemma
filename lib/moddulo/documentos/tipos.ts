@@ -21,6 +21,10 @@ export type AvisoCodigo =
   | "comentarios"
   | "graficos_diagramas"
   | "cuadros_de_texto"
-  | "hojas_ocultas";
+  | "hojas_ocultas"
+  | "paginas_sin_texto";
 
 export type ResultadoExtraccion = { ok: true; texto: string; avisos: Aviso[] } | Rechazo;
+
+/** Estado con el que queda un documento ingerido: «listo» (con texto) o «escaneo_pendiente» (se guarda sin texto hasta el corte de visión). */
+export type EstadoIngesta = "listo" | "escaneo_pendiente";

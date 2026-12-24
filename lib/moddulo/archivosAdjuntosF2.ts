@@ -6,6 +6,8 @@
 // Ahora cada entrada nueva lleva una `huella` (sha-256 del extracto ya recortado) y solo se agrega lo que no está.
 // SOLO SERVIDOR (node:crypto).
 import { createHash } from "node:crypto";
+import { nombreClave } from "@/lib/moddulo/documentos/nombres";
+import { isExtractionError } from "@/lib/moddulo/extractionError";
 
 /** Recorte del texto extraído que se guarda por archivo. La huella se calcula SIEMPRE sobre este mismo recorte. */
 export const RECORTE_EXTRACTO_F2 = 4000;
@@ -22,19 +24,28 @@ export interface EntradaAdjuntoF2 {
 
 export const recortarExtracto = (texto: string): string => texto.substring(0, RECORTE_EXTRACTO_F2);
 
+/** Prefijo de la huella de un archivo que NO se pudo leer (H-V157): el contenido no existe, así que la identidad es el nombre. */
+export const PREFIJO_HUELLA_FALLO = "fallo|";
+
 /**
  * Huella del extracto. Un extracto vacío o de solo espacios NO tiene huella (`null`): varios archivos sin texto no son «el mismo»
  * archivo, así que nunca se deduplican (límite declarado: ahí el duplicado persiste).
+ * H-V157: un TEXTO DE FALLO («[Error procesando archivo]», «[No se pudo acceder a …]»…) no es contenido del archivo: varios archivos ilegibles
+ * distintos comparten ese texto y se descartaban como «duplicados». Con `nombre`, su huella es el prefijo de fallo + el nombre normalizado
+ * (con extensión, sin importar la constante provisional de versiones), así dos archivos ilegibles DISTINTOS no se confunden y el MISMO reintentado sí.
  */
-export function huellaDeExtracto(extracto: string): string | null {
+export function huellaDeExtracto(extracto: string, nombre?: string): string | null {
   if (extracto.trim() === "") return null;
+  if (nombre !== undefined && isExtractionError(extracto)) {
+    return createHash("sha256").update(PREFIJO_HUELLA_FALLO + nombreClave(nombre, true), "utf8").digest("hex");
+  }
   return createHash("sha256").update(extracto, "utf8").digest("hex");
 }
 
 /** Huella de una entrada ya guardada: la suya o, si es anterior a H-V154, la de su `textoExtraido` (que ya era el mismo recorte). */
-function huellaDeEntrada(e: Pick<EntradaAdjuntoF2, "huella" | "textoExtraido">): string | null {
+function huellaDeEntrada(e: Pick<EntradaAdjuntoF2, "huella" | "textoExtraido"> & { nombre?: string }): string | null {
   if (typeof e.huella === "string" && e.huella !== "") return e.huella;
-  return typeof e.textoExtraido === "string" ? huellaDeExtracto(e.textoExtraido) : null;
+  return typeof e.textoExtraido === "string" ? huellaDeExtracto(e.textoExtraido, e.nombre) : null;
 }
 
 /** Arma las entradas candidatas de un envío: extracto recortado y su huella (la clave se omite si no hay texto; Firestore rechaza `undefined`). */
@@ -45,7 +56,7 @@ export function construirEntradasAdjuntosF2(
 ): EntradaAdjuntoF2[] {
   return adjuntos.map((a, i) => {
     const extracto = recortarExtracto(textos[i] ?? "");
-    const huella = huellaDeExtracto(extracto);
+    const huella = huellaDeExtracto(extracto, a.nombre);
     return {
       nombre: a.nombre,
       url: a.url,
@@ -62,7 +73,7 @@ export function construirEntradasAdjuntosF2(
  * un mismo mensaje). Las candidatas sin huella (sin texto) se agregan siempre.
  */
 export function entradasNuevasAdjuntosF2(
-  existentes: ReadonlyArray<Pick<EntradaAdjuntoF2, "huella" | "textoExtraido">>,
+  existentes: ReadonlyArray<Pick<EntradaAdjuntoF2, "huella" | "textoExtraido"> & { nombre?: string }>,
   candidatas: ReadonlyArray<EntradaAdjuntoF2>
 ): EntradaAdjuntoF2[] {
   const vistas = new Set<string>();

@@ -28,6 +28,8 @@ export function detectar(b: Buffer): Detectado {
     if (!z.mapa.has("[Content_Types].xml")) return { ok: false, motivo: "formato_no_admitido" };
     if (z.mapa.has("word/document.xml")) return { ok: true, tipo: "docx", zip: z.mapa };
     if (z.mapa.has("xl/workbook.xml")) return { ok: true, tipo: "xlsx", zip: z.mapa };
+    // Un libro de Excel binario (.xlsb) es un ZIP con `xl/workbook.bin`: tiene su propio texto («guárdalo como .xlsx»).
+    if (z.mapa.has("xl/workbook.bin")) return { ok: false, motivo: "formato_xlsb" };
     return { ok: false, motivo: "formato_no_admitido" };
   }
   if (b.length >= 8 && b.readUInt32BE(0) === OLE) return { ok: false, motivo: b.includes(FIRMA_PAQUETE_CIFRADO) ? "protegido" : "formato_antiguo" };

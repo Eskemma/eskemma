@@ -24,6 +24,24 @@ export const BYTES_MAX = 50 * MB;
 export const ESCANEO_PAGINAS_MAX = 20;
 /** Un PDF con menos caracteres que esto se considera escaneo. */
 export const UMBRAL_TEXTO_PDF = 120;
+/**
+ * PROVISIONAL (1a-0b, lo decide Raúl): una página de PDF con menos de este número de caracteres (sin espacios en los extremos) cuenta como
+ * «sin texto» y se AVISA (nunca se descarta en silencio). 20 deja pasar una línea corta real y marca una página que solo trae un número,
+ * un pie o una imagen. Un cambio aquí cambia cuántas páginas se avisan, nada más.
+ */
+export const UMBRAL_TEXTO_PAGINA_PDF = 20;
+/** Páginas de PDF que se leen por bloque (entre un bloque y otro se revisan el tiempo y la capacidad). */
+export const LOTE_PAGINAS_PDF = 25;
+/** Tope de largo del nombre de un documento para mostrar (en caracteres). */
+export const NOMBRE_MAX = 120;
+/**
+ * PROVISIONAL (1a-0b, decisión de producto que no está en el plan; la toma Raúl): si la extensión forma parte de la identidad de un documento
+ * para las VERSIONES. true = «Informe.pdf» e «Informe.docx» son dos documentos; false = son el mismo y uno reemplaza al otro.
+ * ÚNICO lugar donde se cambia.
+ */
+export const CLAVE_INCLUYE_EXTENSION = true;
+/** Presupuesto por envío (tokens de los documentos en uso). Solo avisa: nunca recorta (la persona decide con «usar / no usar»). Provisional. */
+export const PRESUPUESTO_TOKENS_ENVIO = 150_000;
 
 // ── ZIP (provisional; calibrado con el spike del 26-12-23) ────────────────────────────────────────────────────────
 export const LIM_ZIP = {
