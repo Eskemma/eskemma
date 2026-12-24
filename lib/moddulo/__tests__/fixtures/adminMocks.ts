@@ -213,6 +213,12 @@ export function createMockAdminDb(initialDocs: Record<string, unknown> = {}) {
       // Lista los hijos directos (sin filtros) — lo usa el candado de reemplazo del dvs
       // para leer f3Resultados, también dentro de una transacción (tx.get(coleccion)).
       get: () => queryRef(path, []).get(),
+      // 1a-1b (aditivo): `listDocuments()` devuelve las referencias de los hijos directos (cuenta como lectura de cada uno, como el costo real).
+      listDocuments: async () => {
+        const ids = [...store.keys()].filter((k) => k.startsWith(`${path}/`) && !k.slice(path.length + 1).includes("/"));
+        lecturasN += ids.length;
+        return ids.map((k) => docRef(k));
+      },
     };
   }
 

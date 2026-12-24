@@ -82,6 +82,20 @@ export const SUBIDAS_PENDIENTES_POR_PERSONA = 5;
 export const LEASE_REGISTRO_MS = 3 * 60_000;
 /** Barrido oportunista de subidas expiradas dentro de `solicitar-subida`: a lo más estos elementos y este tiempo (no puede alargar ni romper la ruta). */
 export const BARRIDO_MAX_ELEMENTOS = 20;
+/**
+ * INTERRUPTOR ÚNICO del PDF en la ruta `registrar` (1a-1b: APAGADO). Apagado, `registrar` rechaza un PDF con `pdf_apagado` leyendo solo sus primeros bytes, ANTES de
+ * descargar hasta 50 MB. Se enciende en 1a-1c, cuando exista la defensa de H-V161 (leer el PDF en un proceso aparte que se mata por tiempo y memoria).
+ */
+export const PDF_HABILITADO = false;
+/** Bytes que se leen del inicio de un objeto (por rango) para reconocer un PDF sin descargarlo. */
+export const BYTES_INICIO_OBJETO = 32;
+/** Un objeto o una carpeta de `documentos/` sin registro solo se barre si tiene más de esta antigüedad (1 h): da margen a un intento en curso. */
+export const HUERFANO_ANTIGUEDAD_MS = 60 * 60_000;
+/**
+ * Objetos que el barrido de huérfanos pide por listado (UNA página): cubre el máximo de un proyecto (120 documentos × 2 archivos = 240, más las subidas pendientes). Si el
+ * listado vuelve «lleno» se declara que pudo quedar cortado (`listadoCortado`).
+ */
+export const BARRIDO_LISTADO_MAX = 500;
 export const BARRIDO_PRESUPUESTO_MS = 2_000;
 /** Ingestas simultáneas por instancia; se deriva de la memoria medida (pico individual 457 MB frente a 2 GB de Hobby): ver CLAUDE.md. */
 export const INGESTAS_SIMULTANEAS = 1;

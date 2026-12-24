@@ -22,6 +22,8 @@ export interface SubidaPendiente {
   leaseHastaMs: number | null;
   /** El `docId` que calculó `registrar` en cuanto tuvo el hash (lo usa el barrido de 1b para no tocar una carpeta en uso). */
   docId: string | null;
+  /** Solo en `rechazada`: el motivo definitivo (código de `textos.ts`), para contestar igual a un reintento. */
+  motivo?: string | null;
 }
 
 /** 128 bits aleatorios en hexadecimal (32 caracteres). */

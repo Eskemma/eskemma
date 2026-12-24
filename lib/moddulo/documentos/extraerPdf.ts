@@ -35,6 +35,11 @@ export type ResultadoPdf =
   | { ok: true; estado: Extract<EstadoIngesta, "escaneo_pendiente">; texto: ""; paginas: number; avisos: Aviso[] }
   | Rechazo;
 
+/** `RangeError` (p. ej. «Array buffer allocation failed» / «Invalid array length») y los códigos de Node de asignación o tamaño imposible. */
+export const esFalloDeMemoria = (e: unknown): boolean => {
+  const x = e as { name?: string; code?: string } | null;
+  return x?.name === "RangeError" || x?.code === "ERR_BUFFER_TOO_LARGE" || x?.code === "ERR_STRING_TOO_LONG" || x?.code === "ERR_OUT_OF_MEMORY";
+};
 const claseDe = (e: unknown) => (e as { name?: string } | null)?.name ?? "desconocida";
 
 /** La librería no cargó (empaquetado, worker, módulo): es un problema NUESTRO, no del archivo. */
@@ -102,6 +107,8 @@ export async function extraerPdf(b: Buffer, op: OpcionesPdf = {}): Promise<Resul
     return { ok: true, estado: "listo", texto, paginas: total, avisos: sinTexto > 0 ? [aviso("paginas_sin_texto", sinTexto)] : [] };
   } catch (e) {
     if (e instanceof TiempoExcedido) return { ok: false, motivo: "tiempo_excedido" };
+    // Un fallo de MEMORIA nuestro (asignación imposible) NO es un archivo dañado: se relanza para que quien llama lo trate como error interno.
+    if (esFalloDeMemoria(e)) throw e;
     // pdf.js nombra el caso: pide contraseña (o la que hay no sirve) → protegido; cualquier otra falla del documento → dañado.
     if (claseDe(e) === "PasswordException") return { ok: false, motivo: "protegido" };
     registrar(`[documentos] pdf ilegible clase=${claseDe(e)}`);

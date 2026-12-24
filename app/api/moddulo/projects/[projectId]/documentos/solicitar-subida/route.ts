@@ -11,10 +11,9 @@ import { adminDb, adminStorage } from "@/lib/firebase-admin";
 import { BYTES_MAX } from "@/lib/moddulo/documentos/constantes";
 import { barrerSubidasExpiradas } from "@/lib/moddulo/documentos/barridoSubidas";
 import { nombreParaMostrar } from "@/lib/moddulo/documentos/nombres";
-import { puedeSubirDocumentos } from "@/lib/moddulo/documentos/permisos";
+import { puedeSubirDocumentos, rolDeColaborador } from "@/lib/moddulo/documentos/permisos";
 import { COLECCION_SUBIDAS, decidirSolicitud, generarSubidaId, nuevaSubida, rutaSubida, type SubidaPendiente } from "@/lib/moddulo/documentos/subidas";
 import { textoRechazo } from "@/lib/moddulo/documentos/textos";
-import type { CollaboratorRole } from "@/types/moddulo.types";
 
 export const runtime = "nodejs";
 export const maxDuration = 10;
@@ -46,8 +45,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     // Rol: del proyecto leído en el servidor (sin `getProject`: no escribe `lastAccessedAt`).
     const snap = await adminDb.collection("moddulo_projects").doc(projectId).get();
-    const proyecto = snap.exists ? (snap.data() as { deletedAt?: unknown; collaborators?: { uid: string; role: CollaboratorRole }[] }) : null;
-    const rol = proyecto && !proyecto.deletedAt ? proyecto.collaborators?.find((c) => c.uid === session.uid)?.role : undefined;
+    const proyecto = snap.exists ? (snap.data() as { deletedAt?: unknown; collaborators?: unknown }) : null;
+    const rol = proyecto && !proyecto.deletedAt ? rolDeColaborador(proyecto, session.uid) : undefined;
     if (!rol || !puedeSubirDocumentos(rol)) return noEncontrado();
 
     if (b.bytes < 1) return rechazo("vacio", 400);

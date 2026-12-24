@@ -17,11 +17,14 @@ const OLE = 0xd0cf11e0;
 /** Un contenedor OLE con `EncryptedPackage` es un Office moderno protegido con contraseña; sin él es un .doc/.xls antiguo. */
 const FIRMA_PAQUETE_CIFRADO = Buffer.from("EncryptedPackage", "utf16le");
 
+/** ¿Los primeros bytes son la firma de un PDF? (misma regla que `detectar`: «%PDF-n.n» en los primeros 16 bytes). Sirve para decidir leyendo SOLO el inicio de un objeto. */
+export const pareceFirmaPdf = (inicio: Buffer): boolean => /^[\s\S]{0,16}%PDF-\d\.\d/.test(inicio.subarray(0, 24).toString("latin1"));
+
 export function detectar(b: Buffer): Detectado {
   if (b.length === 0) return { ok: false, motivo: "vacio" };
   if (b.length > BYTES_MAX) return { ok: false, motivo: "tope_bytes" };
   // La firma debe estar AL INICIO (hasta 16 bytes: marca de orden de bytes o espacios) y con su versión («%PDF-1.7»). Un texto que solo menciona «%PDF-» no es un PDF.
-  if (/^[\s\S]{0,16}%PDF-\d\.\d/.test(b.subarray(0, 24).toString("latin1"))) return { ok: true, tipo: "pdf" };
+  if (pareceFirmaPdf(b)) return { ok: true, tipo: "pdf" };
   if (b.length >= 4 && b.readUInt32BE(0) === 0x504b0304) {
     const z = abrirZip(b);
     if (!z.ok) return z;

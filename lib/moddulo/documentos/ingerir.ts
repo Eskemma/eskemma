@@ -20,7 +20,8 @@ import { avisarSiFaltaCrc32 } from "./zipSeguro";
 export interface DepsIngesta {
   /** Si el llamador ya tiene ese `docId`, no se extrae nada (ahorra la lectura y la memoria). */
   yaExiste?: (docId: string) => Promise<boolean> | boolean;
-  semaforo?: Semaforo;
+  /** Un semáforo propio, o `"ya_tomado"`: quien llama (la ruta de `registrar`) ya tomó el turno ANTES de descargar y NO se espera dos veces. Por omisión, el de la instancia. */
+  semaforo?: Semaforo | "ya_tomado";
   registrar?: (linea: string) => void;
   /** Reloj en milisegundos (inyectable para las pruebas). */
   ahora?: () => number;
@@ -72,7 +73,8 @@ export async function ingerir(bytes: Buffer, deps: DepsIngesta = {}): Promise<Re
   const ahora = deps.ahora ?? (() => performance.now());
   const rssMB = deps.rssMB ?? (() => process.memoryUsage().rss / (1024 * 1024));
   const registrar = deps.registrar ?? ((l: string) => console.info(l));
-  const semaforo = deps.semaforo ?? semaforoDeInstancia;
+  const semaforoDado = deps.semaforo ?? semaforoDeInstancia;
+  const ejecutar = <T>(f: () => Promise<T>): Promise<T> => (semaforoDado === "ya_tomado" ? f() : semaforoDado.ejecutar(f));
   const inicio = ahora();
   let tipoLog: string = "desconocido";
   let resultadoLog = "error";
@@ -92,7 +94,7 @@ export async function ingerir(bytes: Buffer, deps: DepsIngesta = {}): Promise<Re
       return { ok: true, omitido: true, docId, huella, tipo: det.tipo };
     }
     // (c) Semáforo + (d) CRC32 + (e) extraer.
-    const r = await semaforo.ejecutar<Extraido>(async () => {
+    const r = await ejecutar<Extraido>(async () => {
       avisarCrc32UnaVez(deps);
       const guardia = (deps.crearGuardia ?? (() => crearGuardia()))();
       if (det.tipo === "pdf") return (deps.extraerPdf ?? extraerPdf)(bytes, { guardia });
