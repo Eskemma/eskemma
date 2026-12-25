@@ -9,6 +9,8 @@ import type { AvisoCodigo } from "./tipos";
 
 const dir = __dirname;
 const fuentes = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+// Desde 1a-1c-1 las reglas de dominio del PDF viven en el núcleo compartido `pdf/nucleoPdf.mjs` (antes estaban en extraerPdf.ts): se siguen escaneando sus códigos.
+const fuentesPdf = readdirSync(join(dir, "pdf")).filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs"));
 
 /** Códigos de rechazo que aparecen en el código: `motivo: "x"`, `ZipError("x")`, `XmlRechazado("x")`, `super("x")` y las ramas de un `motivo: cond ? "a" : "b"`. */
 export function codigosEnFuente(src: string): string[] {
@@ -26,6 +28,7 @@ const AVISOS: AvisoCodigo[] = ["notas_al_pie", "notas_al_final", "encabezados_pi
 describe("textos de rechazo", () => {
   const codigos = new Set<string>();
   for (const f of fuentes) for (const c of codigosEnFuente(readFileSync(join(dir, f), "utf8"))) codigos.add(c);
+  for (const f of fuentesPdf) for (const c of codigosEnFuente(readFileSync(join(dir, "pdf", f), "utf8"))) codigos.add(c);
   // Lo que no es un código de rechazo (palabras entre comillas en la misma línea).
   // «rechazo» es el nombre de una decisión de versiones.ts; «lector_pdf_no_disponible» es un error NUESTRO que se lanza (ingerir lo vuelve error_interno), no un rechazo del archivo.
   for (const ruido of ["motivo", "string", "utf-8", "number", "ok", "error", "function", "rechazo", "lector_pdf_no_disponible"]) codigos.delete(ruido);

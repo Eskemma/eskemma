@@ -760,3 +760,11 @@ describe("carrera sobre la MISMA subida (caso 5 de R2): comportamiento intacto",
     intactos(docIdDe(DOC));
   });
 });
+
+describe("vocabulario cerrado: la lectura aislada de PDF (1a-1c-1)", () => {
+  it("pdf_excede_limites es un resultado válido de la línea de registro y un valor inventado no", () => {
+    expect(esResultadoRegistro("pdf_excede_limites")).toBe(true);
+    expect(RESULTADOS_REGISTRO).toContain("pdf_excede_limites");
+    expect(esResultadoRegistro("pdf_inventado")).toBe(false);
+  });
+});

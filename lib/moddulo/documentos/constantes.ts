@@ -100,3 +100,51 @@ export const BARRIDO_PRESUPUESTO_MS = 2_000;
 /** Ingestas simultáneas por instancia; se deriva de la memoria medida (pico individual 457 MB frente a 2 GB de Hobby): ver CLAUDE.md. */
 export const INGESTAS_SIMULTANEAS = 1;
 export const ESPERA_SEMAFORO_MS = 20_000;
+
+// ── Defensa de PDF: proceso hijo (1a-1c-1; H-V161) ─────────────────────────────────────────────────────────────────
+// TODO PROVISIONAL: son el PUNTO DE PARTIDA aprobado por Raúl; los fija el spike S (medición local con archivos sintéticos) y los confirma V (Vercel).
+// Cifras de las que salen (CLAUDE.md, H-V161; medidas EN PROCESO bajo tsx): base de la librería ~520–560 MB; bomba Flate 1 000:1 → 50 MB: 7,6 s y 739 MB; 200 MB: 24,9 s y 1 058 MB;
+// 600 MB: 73 s y 2 640 MB. Vercel Hobby: 2 GB y 300 s. MEDIDO el 26-12-25 con el HIJO real (node plano, Mac Intel, Node 22, `/usr/bin/time -l`): un PDF normal pico ~87 MB;
+// 60 MB de operadores gráficos sintéticos, 7,4 s y ~221 MB. O sea que la base del hijo SOLO es mucho menor que la medida dentro de tsx; el spike S mide los peores casos legítimos.
+/** Tiempo MÁXIMO de lectura del documento dentro del hijo (sin contar el arranque). Muy por debajo de los ~20 s y de la bomba de 200 MB (24,9 s). */
+export const PDF_HIJO_TIEMPO_MAX_MS = 12_000;
+/** Tiempo máximo para que el hijo cargue la librería y diga «listo». Pasarse es un problema de infraestructura, no del archivo. */
+export const PDF_HIJO_ARRANQUE_MAX_MS = 8_000;
+/**
+ * Memoria residente MÁXIMA del hijo (MB). Es un MÁXIMO, no un valor único: el tope EFECTIVO se calcula al lanzar (`resolverTopeMemoriaMb`) como
+ * min(este máximo, límite de memoria de la función − memoria actual del padre − `PDF_HIJO_MARGEN_MB`). Deja más de 1 GB al resto de la instancia de 2 GB y corta una bomba
+ * mucho antes de los 2 640 MB; con el hijo en ~90–220 MB observados es un tope holgado, que S puede bajar.
+ */
+export const PDF_HIJO_RSS_MAX_MB = 900;
+/**
+ * Por debajo de este tope efectivo NO se lanza el hijo: un tope menor mataría PDF legítimos (y los contaría contra la persona). 400 = unas 4 veces la base medida del hijo (~87–111 MB)
+ * y ~2 veces el pico visto con un PDF pesado (~221 MB). PROVISIONAL: S mide el peor caso legítimo realista.
+ */
+export const PDF_HIJO_RSS_PISO_MB = 400;
+/** Margen que se reserva al resto de la instancia al calcular el tope efectivo. */
+export const PDF_HIJO_MARGEN_MB = 150;
+/** Cada cuánto el padre mide la memoria del hijo. A los ~36 MB/s medidos en la bomba, 100 ms son ~4 MB de crecimiento entre dos sondeos. */
+export const PDF_HIJO_SONDEO_MS = 100;
+/** Tope de heap de V8 del hijo (segunda red: solo cubre el heap, no los ArrayBuffers). */
+export const PDF_HIJO_HEAP_MB = 512;
+/**
+ * Salida máxima del hijo (bytes), DERIVADA: el texto cabe en `CAPACIDAD_CARACTERES` y un carácter se escapa en JSON como mucho a 6 bytes (`\uXXXX`);
+ * más 64 KB para el resto del mensaje. Un hijo que escriba más se mata (causa `salida`).
+ */
+export const PDF_HIJO_SALIDA_MAX_BYTES = Math.ceil(CAPACIDAD_CARACTERES * 6) + 64 * 1024;
+/** Lo que se conserva del final de stderr del hijo (solo para reconocer «sin memoria» de V8; nunca se registra el contenido). */
+export const PDF_HIJO_STDERR_MAX_BYTES = 4 * 1024;
+/** Veces que se repite UNA lectura cuya muerte no se debe a nuestro vigilante (señal ajena, código ≠ 0 sin respuesta): 1 reintento con un hijo nuevo. */
+export const PDF_HIJO_REINTENTOS_OTRO = 1;
+/** Sondeos seguidos sin poder medir la memoria del hijo antes de matarlo y tratarlo como infraestructura (se falla CERRADO, nunca a ciegas). */
+export const PDF_HIJO_FALLOS_MEDICION_MAX = 3;
+/** Espera máxima a que el proceso muera tras matarlo (o tras su respuesta) antes de seguir. */
+export const PDF_HIJO_ESPERA_CIERRE_MS = 2_000;
+/** Ruta (desde la raíz del proyecto) del script del hijo. */
+export const PDF_HIJO_SCRIPT = "lib/moddulo/documentos/pdf/hijoPdf.mjs";
+/**
+ * Modelo de permisos de Node para el hijo (sin red, sin procesos, solo lectura de lo necesario). APAGADO: medido el 26-12-25 en Node 22.16, con el modelo activo
+ * pdf.js no arranca porque su dependencia opcional nativa (`@napi-rs/canvas`) no puede cargarse (`DOMMatrix is not defined`), y la bandera que lo permite
+ * (`--allow-addons`) debilita justo lo que se quiere. Lo reevalúa el spike S. La bandera depende de la versión de Node (`entornoHijo.ts`).
+ */
+export const PDF_HIJO_USAR_PERMISOS = false;
