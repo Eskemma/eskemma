@@ -10,7 +10,7 @@ import { docx, p } from "./__tests__/fixtures/ooxmlPrueba";
 import { BYTES_INICIO_OBJETO, LEASE_REGISTRO_MS, TOPES_PROYECTO, VIGENCIA_SUBIDA_MS } from "./constantes";
 import { barrerHuerfanos } from "./barridoHuerfanos";
 import { barrerSubidasExpiradas } from "./barridoSubidas";
-import { registrarSubida, type DepsRegistrar, type DocumentoGuardado, type PuntoDeCaida, type Respuesta } from "./registrarDocumento";
+import { esResultadoRegistro, registrarSubida, RESULTADOS_REGISTRO, type DepsRegistrar, type DocumentoGuardado, type PuntoDeCaida, type Respuesta } from "./registrarDocumento";
 import { resumenDeDocumentos, type ResumenDocumentos } from "./resumen";
 import { crearSemaforo, Ocupado } from "./semaforo";
 import { COLECCION_DOCUMENTOS, COLECCION_RESUMEN, COLECCION_SUBIDAS, rutaDefinitiva, rutaSubida, type SubidaPendiente } from "./subidas";
@@ -544,5 +544,219 @@ describe("tras un TOPE los archivos quedan y el barrido los borra pasada 1 h SOL
     t += 60 * 60_000 + 1;
     expect((await barrer()).borrados).toBe(0);
     expect(alm.existe(rutaDefinitiva("owner", "p1", docId(), "texto.txt"))).toBe(true);
+  });
+});
+
+// ── H-V169 (docs-1a-1b-log): etiquetas de la línea de registro. SOLO etiquetas: las respuestas y las escrituras no cambian (las pruebas de arriba, sin editar, lo fijan). ──
+describe("línea de registro: vocabulario cerrado y «error» solo para fallos reales (H-V169)", () => {
+  const FORMA = /^\[documentos\] ingesta tipo=(\S+)(?: bytes=(\d+))? ms=\d+ rssMB=\d+ resultado=(\S+)$/;
+  const parsear = (l: string) => {
+    const m = FORMA.exec(l);
+    expect(m, `forma de la línea: ${l}`).not.toBeNull();
+    return { tipo: m![1], bytes: m![2] === undefined ? null : Number(m![2]), resultado: m![3] };
+  };
+  const todas: string[] = [];
+  const ultima = () => {
+    todas.push(...lineas);
+    return lineas.length === 0 ? null : parsear(lineas[lineas.length - 1]);
+  };
+  const unaInstancia = () => crearSemaforo({ programar: () => () => undefined });
+  const llamar = (quien: string, ex: Partial<DepsRegistrar>, lin: string[]) =>
+    registrarSubida({ proyectoId: "p1", uid: "owner", subidaId: ID }, deps({ ...ex, registrar: (l) => (lin.push(l), void quien) }));
+
+  type Caso = { nombre: string; esperado: { status: number; tipo: string; resultado: string; bytes: boolean }; correr: () => Promise<{ status: number; linea: string | null }> };
+  const simple = (ex: Partial<DepsRegistrar> = {}) => async () => {
+    const r = await ir("owner", ex);
+    const l = lineas.length ? lineas[lineas.length - 1] : null;
+    return { status: r.status, linea: l };
+  };
+  const casos: Caso[] = [
+    { nombre: "camino feliz", esperado: { status: 201, tipo: "docx", resultado: "ok", bytes: true }, correr: async () => { escenario(); return simple()(); } },
+    { nombre: "escaneo pendiente", esperado: { status: 201, tipo: "pdf", resultado: "escaneo_pendiente", bytes: true }, correr: async () => { escenario({ bytes: crearPdf({ paginas: [""] }), nombre: "Escaneo.pdf" }); return simple({ pdfHabilitado: true })(); } },
+    { nombre: "duplicado de CONTENIDO (caso 2)", esperado: { status: 200, tipo: "duplicado", resultado: "duplicado", bytes: true }, correr: async () => {
+      escenario(); await ir();
+      db.reset({ ...snap(), [`${P}/${COLECCION_SUBIDAS}/${ID}`]: sub({ nombre: "Otro.docx", bytesDeclarados: DOC.length }) });
+      alm.poner(rutaSubida("owner", "p1", ID), DOC); lineas.length = 0;
+      return simple()();
+    } },
+    { nombre: "sin objeto subido", esperado: { status: 409, tipo: "desconocido", resultado: "archivo_no_subido", bytes: false }, correr: async () => { escenario({ subirObjeto: false }); return simple()(); } },
+    { nombre: "objeto vacío", esperado: { status: 400, tipo: "desconocido", resultado: "vacio", bytes: true }, correr: async () => { escenario({ bytes: Buffer.alloc(0), declarado: 0 }); return simple()(); } },
+    { nombre: "tamaño distinto de lo declarado", esperado: { status: 400, tipo: "desconocido", resultado: "archivo_distinto", bytes: true }, correr: async () => { escenario({ declarado: DOC.length + 1 }); return simple()(); } },
+    { nombre: "PDF apagado", esperado: { status: 422, tipo: "pdf", resultado: "pdf_apagado", bytes: true }, correr: async () => { escenario({ bytes: crearPdf({ paginas: ["x"] }), nombre: "A.pdf" }); return simple()(); } },
+    { nombre: "archivo ilegible", esperado: { status: 422, tipo: "desconocido", resultado: "formato_no_admitido", bytes: true }, correr: async () => { escenario({ bytes: Buffer.from([1, 2, 0, 3, 4, 0, 5]) }); return simple()(); } },
+    // Aquí la línea la escribe `ingerir` (la extracción SÍ terminó bien); el tope lo decide después la transacción 2 y responde 409.
+    { nombre: "tope de documentos visibles (la ingesta fue bien; lo rechaza la transacción 2)", esperado: { status: 409, tipo: "docx", resultado: "ok", bytes: true }, correr: async () => { escenario({ extra: docsEnProyecto(TOPES_PROYECTO.visibles) }); return simple()(); } },
+    { nombre: "semáforo ocupado", esperado: { status: 503, tipo: "desconocido", resultado: "ocupado", bytes: false }, correr: async () => {
+      escenario();
+      return simple({ semaforo: { ejecutar: async () => { throw new Ocupado(); }, estado: () => ({ enCurso: 1, esperando: 1 }) } })();
+    } },
+    // ── Retornos tempranos de T1: la petición NO procesó nada (tipo=ninguno, sin bytes). ──
+    { nombre: "T1: subida vencida entre el atajo y T1", esperado: { status: 410, tipo: "ninguno", resultado: "subida_expirada", bytes: false }, correr: async () => {
+      escenario(); let n = 0;
+      return simple({ ahora: () => (n++ < 2 ? T0 : T0 + VIGENCIA_SUBIDA_MS + 1) })();
+    } },
+    { nombre: "T1: misma subida ya consumida por el ganador (misma instancia)", esperado: { status: 200, tipo: "ninguno", resultado: "perdio_carrera_consumida", bytes: false }, correr: async () => {
+      escenario(); const sem = unaInstancia(); const a: string[] = [], b: string[] = [];
+      const [, rb] = await Promise.all([llamar("A", { semaforo: sem }, a), llamar("B", { semaforo: sem }, b)]);
+      lineas.length = 0; lineas.push(...b);
+      return { status: rb.status, linea: b[b.length - 1] };
+    } },
+    { nombre: "T1: otra instancia con el lease vigente", esperado: { status: 409, tipo: "ninguno", resultado: "perdio_carrera_en_curso", bytes: false }, correr: async () => {
+      escenario(); const b: string[] = []; let rb!: Respuesta;
+      await llamar("A", { semaforo: unaInstancia(), punto: async (n) => { if (n === "reclamada") rb = await llamar("B", { semaforo: unaInstancia() }, b); } }, []);
+      lineas.length = 0; lineas.push(...b);
+      return { status: rb.status, linea: b[b.length - 1] };
+    } },
+    { nombre: "T1: la subida ya fue rechazada por el ganador (se cuenta con su motivo)", esperado: { status: 422, tipo: "ninguno", resultado: "pdf_apagado", bytes: false }, correr: async () => {
+      escenario({ bytes: crearPdf({ paginas: ["x"] }), nombre: "A.pdf" }); const sem = unaInstancia(); const b: string[] = [];
+      const [, rb] = await Promise.all([llamar("A", { semaforo: sem }, []), llamar("B", { semaforo: sem }, b)]);
+      lineas.length = 0; lineas.push(...b);
+      return { status: rb.status, linea: b[b.length - 1] };
+    } },
+    { nombre: "T1: la subida desapareció", esperado: { status: 404, tipo: "ninguno", resultado: "no_encontrada", bytes: false }, correr: async () => {
+      escenario(); const sem = unaInstancia(); const b: string[] = [];
+      const borrar = async (n: PuntoDeCaida) => { if (n === "provisional_borrado") await db.collection("moddulo_projects").doc("p1").collection(COLECCION_SUBIDAS).doc(ID).delete(); };
+      const [, rb] = await Promise.all([llamar("A", { semaforo: sem, punto: borrar }, []), llamar("B", { semaforo: sem }, b)]);
+      lineas.length = 0; lineas.push(...b);
+      return { status: rb.status, linea: b[b.length - 1] };
+    } },
+  ];
+  for (const c of casos) {
+    it(`${c.nombre}: ${c.esperado.status} y resultado=${c.esperado.resultado}, tipo=${c.esperado.tipo}${c.esperado.bytes ? "" : ", sin bytes"}`, async () => {
+      const r = await c.correr();
+      expect(r.status).toBe(c.esperado.status);
+      expect(r.linea).not.toBeNull();
+      lineas.length = 0; lineas.push(r.linea!);
+      const l = ultima()!;
+      expect(l.resultado).toBe(c.esperado.resultado);
+      expect(l.tipo).toBe(c.esperado.tipo);
+      expect(l.bytes !== null).toBe(c.esperado.bytes);
+      expect(l.resultado.startsWith("error")).toBe(false); // ninguno de estos es un fallo real
+      expect(esResultadoRegistro(l.resultado)).toBe(true);
+    });
+  }
+
+  it("ENUMERACIÓN: ningún retorno que NO sea un fallo real termina con resultado=error (los atajos previos al semáforo no registran línea)", async () => {
+    for (const c of casos) {
+      const r = await c.correr();
+      lineas.length = 0; lineas.push(r.linea!);
+      expect(ultima()!.resultado, c.nombre).not.toMatch(/^error/);
+    }
+    // Atajos que contestan SIN línea (antes de pedir turno): tampoco dicen «error».
+    for (const [nombre, ex] of [
+      ["ya consumida", { subida: { estado: "consumida" as const, docId: docIdDe(DOC) } }],
+      ["ya rechazada", { subida: { estado: "rechazada" as const, motivo: "tope_visibles" } }],
+      ["vencida", { subida: { expiraEnMs: T0 - 1 } }],
+      ["subida ajena", { uid: "coco" }],
+    ] as const) {
+      escenario(ex as never);
+      const r = await ir("owner");
+      expect(r.status, nombre).toBeGreaterThanOrEqual(200);
+      expect(lineas.filter((l) => /resultado=error/.test(l)), nombre).toEqual([]);
+    }
+  });
+
+  it("FALLO REAL (error propio que responde 500): SÍ se registra como error, con su clase", async () => {
+    escenario();
+    const ingerir = vi.fn(async () => ({ ok: false as const, motivo: "error_interno", texto: "x" }));
+    await expect(ir("owner", { ingerir: ingerir as never })).rejects.toThrow();
+    const l = parsear(lineas[lineas.length - 1]);
+    expect(l.resultado).toBe("error:Error");
+    expect(l.bytes).toBe(DOC.length); // ya se había leído el tamaño real del objeto
+    todas.push(...lineas);
+    escenario();
+    await expect(ir("owner", { ingerir: (async () => { throw new RangeError("x"); }) as never })).rejects.toThrow();
+    expect(parsear(lineas[lineas.length - 1]).resultado).toBe("error:RangeError");
+    todas.push(...lineas);
+    // un fallo ANTES de procesar (la transacción de reclamo falla) también es un error real
+    escenario();
+    const dbMala = { ...db, runTransaction: async () => { throw Object.assign(new Error("secreto sintetico"), { name: "ErrorDeFirestore" }); } };
+    await expect(registrarSubida({ proyectoId: "p1", uid: "owner", subidaId: ID }, deps({ db: dbMala as never }))).rejects.toThrow();
+    expect(parsear(lineas[lineas.length - 1])).toMatchObject({ resultado: "error", tipo: "desconocido", bytes: null });
+    todas.push(...lineas);
+    expect(lineas.join("\n")).not.toContain("secreto sintetico");
+  });
+
+  it("VOCABULARIO CERRADO: todo resultado emitido pertenece a la lista y ninguna línea trae ids, nombres, uids ni rutas", async () => {
+    todas.length = 0;
+    for (const c of casos) {
+      const r = await c.correr();
+      todas.push(r.linea!);
+    }
+    expect(todas.length).toBeGreaterThanOrEqual(casos.length);
+    for (const l of todas) {
+      const { resultado } = parsear(l);
+      expect(esResultadoRegistro(resultado), l).toBe(true);
+      for (const prohibido of ["Informe", "Escaneo", "Otro.docx", ID, "moddulo/", "documentos/", "d_", "owner", "coco", "p1", ".docx", ".pdf"]) expect(l, prohibido).not.toContain(prohibido);
+    }
+    // La lista misma no contiene nada interpolable.
+    for (const r of RESULTADOS_REGISTRO) expect(r).toMatch(/^[a-z0-9_]+$/);
+    expect(new Set(RESULTADOS_REGISTRO).size).toBe(RESULTADOS_REGISTRO.length);
+    expect(esResultadoRegistro("error:Cualquier Cosa con espacios")).toBe(false);
+    expect(esResultadoRegistro("inventado")).toBe(false);
+  });
+
+  it("`bytes` solo sale cuando se LEYÓ del objeto: el tamaño DECLARADO nunca llega a la línea", async () => {
+    escenario({ declarado: 4242, subirObjeto: false });
+    await ir();
+    expect(lineas[lineas.length - 1]).not.toContain("4242");
+    expect(parsear(lineas[lineas.length - 1]).bytes).toBeNull();
+  });
+});
+
+describe("carrera sobre la MISMA subida (caso 5 de R2): comportamiento intacto", () => {
+  const unaInstancia = () => crearSemaforo({ programar: () => () => undefined });
+  const escritasDeEstado = () => db.updates().filter((u) => u.path.endsWith(`/${COLECCION_SUBIDAS}/${ID}`)).map((u) => (u.data as { estado?: string }).estado).filter(Boolean);
+  const intactos = (docId: string) => {
+    expect(documentos()).toHaveLength(1);
+    expect(alm.existe(rutaDefinitiva("owner", "p1", docId, "original"))).toBe(true);
+    expect(alm.existe(rutaDefinitiva("owner", "p1", docId, "texto.txt"))).toBe(true);
+    expect(subida()).toMatchObject({ estado: "consumida", docId });
+    expect(alm.llamadas.borrar.filter((r) => r.includes("/documentos/d_"))).toEqual([]);
+    expect(escritasDeEstado()).not.toContain("pendiente");
+    invariante();
+  };
+  it("misma instancia: un 201 y un 200; el perdedor no descarga ni ingiere y su línea dice perdio_carrera_consumida", async () => {
+    escenario();
+    const sem = unaInstancia(); const a: string[] = [], b: string[] = [];
+    const ingerir = vi.fn((await import("./ingerir")).ingerir);
+    const llamarX = (lin: string[]) => registrarSubida({ proyectoId: "p1", uid: "owner", subidaId: ID }, deps({ semaforo: sem, registrar: (l) => void lin.push(l), ingerir: ingerir as never }));
+    const [ra, rb] = await Promise.all([llamarX(a), llamarX(b)]);
+    expect([ra.status, rb.status]).toEqual([201, 200]);
+    expect(rb.body).toMatchObject({ duplicado: true, docId: docIdDe(DOC) });
+    expect(ingerir).toHaveBeenCalledTimes(1);
+    expect(alm.llamadas.descargar).toBe(1);
+    expect(a.at(-1)).toContain("resultado=ok");
+    expect(b.at(-1)).toMatch(/tipo=ninguno ms=\d+ rssMB=\d+ resultado=perdio_carrera_consumida$/);
+    intactos(docIdDe(DOC));
+  });
+  it("varias instancias, lease vigente: el perdedor da 409 subida_en_curso sin descargar, ni borrar, ni tocar la subida", async () => {
+    escenario();
+    let rb!: Respuesta; let borradosB = -1; let descargasB = -1; const b: string[] = [];
+    const ra = await registrarSubida({ proyectoId: "p1", uid: "owner", subidaId: ID }, deps({ semaforo: unaInstancia(), punto: async (n) => {
+      if (n === "reclamada") {
+        rb = await registrarSubida({ proyectoId: "p1", uid: "owner", subidaId: ID }, deps({ semaforo: unaInstancia(), registrar: (l) => void b.push(l) }));
+        borradosB = alm.llamadas.borrar.length; descargasB = alm.llamadas.descargar;
+      }
+    } }));
+    expect([ra.status, rb.status, rb.body.error]).toEqual([201, 409, "subida_en_curso"]);
+    expect([borradosB, descargasB]).toEqual([0, 0]);
+    expect(b.at(-1)).toMatch(/tipo=ninguno ms=\d+ rssMB=\d+ resultado=perdio_carrera_en_curso$/);
+    intactos(docIdDe(DOC));
+  });
+  it("varias instancias, tras T2 y antes de borrar el provisional: el perdedor da 200 duplicado (por el atajo) sin ingerir ni borrar nada", async () => {
+    escenario();
+    let rb!: Respuesta; const b: string[] = []; const ingerirB = vi.fn(); let borradosAntes = -1;
+    const ra = await registrarSubida({ proyectoId: "p1", uid: "owner", subidaId: ID }, deps({ semaforo: unaInstancia(), punto: async (n) => {
+      if (n === "tx2_hecha") {
+        borradosAntes = alm.llamadas.borrar.length;
+        rb = await registrarSubida({ proyectoId: "p1", uid: "owner", subidaId: ID }, deps({ semaforo: unaInstancia(), registrar: (l) => void b.push(l), ingerir: ingerirB as never }));
+        expect(alm.llamadas.borrar.length).toBe(borradosAntes); // el perdedor no borró nada
+      }
+    } }));
+    expect([ra.status, rb.status]).toEqual([201, 200]);
+    expect(ingerirB).not.toHaveBeenCalled();
+    expect(b).toEqual([]); // la subida ya estaba «consumida» al leerla: lo resuelve el atajo previo al semáforo, que no registra línea (y, desde luego, no dice «error»)
+    intactos(docIdDe(DOC));
   });
 });

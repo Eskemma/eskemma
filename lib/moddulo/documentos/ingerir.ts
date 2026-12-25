@@ -65,8 +65,18 @@ function avisarCrc32UnaVez(deps: DepsIngesta): void {
   (deps.avisarCrc32 ?? (() => void avisarSiFaltaCrc32()))();
 }
 
-export function lineaDeIngesta(d: { tipo: string; bytes: number; ms: number; rssMB: number; resultado: string }): string {
-  return `[documentos] ingesta tipo=${d.tipo} bytes=${d.bytes} ms=${Math.round(d.ms)} rssMB=${Math.round(d.rssMB)} resultado=${d.resultado}`;
+/**
+ * VOCABULARIO CERRADO de `resultado=` en las líneas de ingesta (H-V169). Sin ids, nombres ni rutas. Además de estos, los MOTIVOS de rechazo de `textos.ts`
+ * (`TEXTOS_RECHAZO`) y `error:<Clase>` (solo la clase del error NUESTRO) son válidos; `error` solo se usa para fallos reales.
+ * `tipo=`: el tipo detectado, `duplicado` (duplicado de CONTENIDO), `desconocido` (falló antes de saberse) o `ninguno` (nunca se determinó: la petición perdió la carrera
+ * o no llegó a leer el objeto).
+ */
+export const RESULTADOS_INGESTA_BASE = ["ok", "escaneo_pendiente", "duplicado", "ocupado", "lector_no_disponible", "error"] as const;
+
+/** `bytes` es opcional: solo se incluye cuando se LEYÓ del objeto (metadatos) o de los bytes recibidos; nunca el tamaño que la persona declaró sin verificar. */
+export function lineaDeIngesta(d: { tipo: string; bytes: number | null; ms: number; rssMB: number; resultado: string }): string {
+  const bytes = d.bytes === null ? "" : ` bytes=${d.bytes}`;
+  return `[documentos] ingesta tipo=${d.tipo}${bytes} ms=${Math.round(d.ms)} rssMB=${Math.round(d.rssMB)} resultado=${d.resultado}`;
 }
 
 export async function ingerir(bytes: Buffer, deps: DepsIngesta = {}): Promise<ResultadoIngesta> {

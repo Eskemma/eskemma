@@ -11,13 +11,13 @@ import type { Firestore } from "firebase-admin/firestore";
 import { BYTES_INICIO_OBJETO, BYTES_MAX, LEASE_REGISTRO_MS, PDF_HABILITADO } from "./constantes";
 import type { AlmacenDocumentos } from "./almacen";
 import { pareceFirmaPdf } from "./detectar";
-import { ingerir as ingerirReal, lineaDeIngesta, type ResultadoIngesta } from "./ingerir";
+import { ingerir as ingerirReal, lineaDeIngesta, RESULTADOS_INGESTA_BASE, type ResultadoIngesta } from "./ingerir";
 import { nombreClave } from "./nombres";
 import { duenoDeProyecto, puedeSubirDocumentos, rolDeColaborador } from "./permisos";
 import { COLECCION_DOCUMENTOS, COLECCION_RESUMEN, COLECCION_SUBIDAS, DOC_RESUMEN, rutaDefinitiva, rutaSubida, subidaVigente, type SubidaPendiente } from "./subidas";
 import { decidirVersionConResumen, RESUMEN_VACIO, type ResumenDocumentos } from "./resumen";
 import { Ocupado, semaforoDeInstancia, type Semaforo } from "./semaforo";
-import { textoRechazo } from "./textos";
+import { TEXTOS_RECHAZO, textoRechazo } from "./textos";
 import { docIdDeHuella, huellaDeBytes, type DocumentoExistente, type EstadoDocumento } from "./versiones";
 
 export interface DepsRegistrar {
@@ -72,6 +72,24 @@ export type DocumentoGuardado = {
   creadoPor: string;
 };
 
+/**
+ * VOCABULARIO CERRADO de `resultado=` en la línea de `registrar` (H-V169): el de la ingesta, las etiquetas de quien no llegó a procesar (perdió la carrera sobre la
+ * MISMA subida, subida vencida o inexistente), `archivo_no_subido`, y los motivos de rechazo de `textos.ts`; más `error:<Clase>` para fallos reales.
+ * «error» solo se usa para fallos reales; ningún camino que responde un código esperado (200, 4xx) debe terminar con él.
+ */
+export const RESULTADOS_REGISTRO: readonly string[] = [...new Set<string>([
+  ...RESULTADOS_INGESTA_BASE,
+  "perdio_carrera_consumida",
+  "perdio_carrera_en_curso",
+  "subida_expirada",
+  "no_encontrada",
+  "archivo_no_subido",
+  ...Object.keys(TEXTOS_RECHAZO),
+])];
+export const esResultadoRegistro = (r: string): boolean => RESULTADOS_REGISTRO.includes(r) || /^error:[A-Za-z0-9_]+$/.test(r);
+/** Un motivo guardado en la subida: solo si pertenece a la lista cerrada (nunca se interpola nada ajeno en el registro). */
+const motivoParaLog = (m: string): string => (Object.prototype.hasOwnProperty.call(TEXTOS_RECHAZO, m) ? m : "error_interno");
+
 const claseDe = (e: unknown) => (e as { name?: string } | null)?.name ?? "desconocida";
 
 export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Respuesta> {
@@ -116,8 +134,15 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
 
   const inicio = ahora();
   let tipoLog = "desconocido";
-  let bytesLog = sub0.bytesDeclarados;
+  // `bytes` del registro = tamaño LEÍDO de los metadatos del objeto. El tamaño que la persona declaró al pedir la subida no se verifica hasta ese paso, así que antes
+  // la línea no trae `bytes` (null).
+  let bytesLog: number | null = null;
   let resultadoLog = "error";
+  /** Retorno temprano que NO es un fallo: la petición no llegó a procesar nada (el tipo nunca se determinó). */
+  const sinProcesar = (resultado: string) => {
+    tipoLog = "ninguno";
+    resultadoLog = resultado;
+  };
   let ingerirLogueo = false;
   /** Verdadero cuando la subida ya quedó cerrada (consumida o rechazada): un error posterior NO debe devolverla a `pendiente`. */
   let cerrada = false;
@@ -150,11 +175,24 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
         tx.update(subRef, { estado: "registrando", leaseHastaMs: ahora() + LEASE_REGISTRO_MS });
         return "ok" as const;
       });
-      if (reclamo === "no_encontrada") return NO_ENCONTRADO;
-      if (reclamo === "expirada") return cuerpoRechazo("subida_expirada", 410);
-      if (reclamo === "en_curso") return cuerpoRechazo("subida_en_curso", 409);
+      if (reclamo === "no_encontrada") {
+        sinProcesar("no_encontrada");
+        return NO_ENCONTRADO;
+      }
+      if (reclamo === "expirada") {
+        sinProcesar("subida_expirada");
+        return cuerpoRechazo("subida_expirada", 410);
+      }
+      if (reclamo === "en_curso") {
+        sinProcesar("perdio_carrera_en_curso");
+        return cuerpoRechazo("subida_en_curso", 409);
+      }
       if (typeof reclamo === "object") {
-        if (reclamo.cerrada === "consumida") return duplicado(reclamo.docId);
+        if (reclamo.cerrada === "consumida") {
+          sinProcesar("perdio_carrera_consumida");
+          return duplicado(reclamo.docId);
+        }
+        sinProcesar(motivoParaLog(reclamo.razon));
         return cuerpoRechazo(reclamo.razon, 422);
       }
       await punto("reclamada");
