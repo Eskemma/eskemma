@@ -3,6 +3,21 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // pdf-parse v2 + pdfjs-dist: empaquetados por Next pierden el worker de pdfjs y TODO PDF sale ilegible (H-V149).
   serverExternalPackages: ["pdf-parse", "pdfjs-dist"],
+  // El hijo aislado de PDF (H-V161, 1a-1c-2) es un script que la ruta LANZA con `node`, no algo que importe: el rastreo automático de Vercel no lo ve, y sin sus archivos la
+  // función desplegada no puede leer ningún PDF (el padre ya no carga pdf.js). Se listan el script y todo lo que carga. La llave es el patrón de la ruta con `*` en lugar de
+  // `[projectId]`: en un glob los corchetes son una CLASE de caracteres, no texto (medido en el `.nft.json` tras `next build`: ver la guía y H-V173+). Cuando el chat lea PDF con el
+  // mismo hijo (1a-1c-3) su ruta necesitará la misma lista. `@napi-rs/canvas*` trae el binario nativo de la plataforma que se haya instalado (Linux en Vercel, Mac en local).
+  outputFileTracingIncludes: {
+    "/api/moddulo/projects/*/documentos/registrar": [
+      "./lib/moddulo/documentos/pdf/hijoPdf.mjs",
+      "./lib/moddulo/documentos/pdf/nucleoPdf.mjs",
+      "./lib/moddulo/documentos/pdf/protocoloPdf.mjs",
+      "./node_modules/pdf-parse/**/*",
+      "./node_modules/pdfjs-dist/**/*",
+      "./node_modules/@napi-rs/canvas/**/*",
+      "./node_modules/@napi-rs/canvas-*/**/*",
+    ],
+  },
   // Imágenes permitidas
   images: {
     remotePatterns: [
