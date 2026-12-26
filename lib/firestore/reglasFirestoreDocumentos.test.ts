@@ -31,9 +31,14 @@ describe("firestore.rules: las subcolecciones de documentos del proyecto son sol
   it("no hay ningún comodín recursivo (`{x=**}`) en todo el archivo", () => {
     expect(normalizar(reglas)).not.toMatch(/\{[A-Za-z]+=\*\*\}/);
   });
-  it("no hay ninguna regla para `documentos`, `documentosSubidas` ni `documentosResumen` (denegadas por defecto)", () => {
+  it("no hay ninguna regla para `documentos`, `documentosSubidas`, `documentosResumen` ni `documentosFreno` (denegadas por defecto)", () => {
     const n = normalizar(reglas);
-    for (const c of ["documentos", "documentosSubidas", "documentosResumen"]) expect(n).not.toContain(`match/${c}/`);
+    for (const c of ["documentos", "documentosSubidas", "documentosResumen", "documentosFreno"]) expect(n).not.toContain(`match/${c}/`);
+  });
+  it("`documentosFreno` (colección de PRIMER nivel, 1a-1c-2) tampoco la expone ningún comodín: solo el Admin SDK la lee y la escribe", () => {
+    const n = normalizar(reglas);
+    expect(n).not.toMatch(/documentosFreno/);
+    expect(n).not.toMatch(/\{[A-Za-z]+=\*\*\}/);
   });
   it("`moddulo_projects/{id}` tiene su bloque y NINGÚN `match` anidado", () => {
     const cuerpo = cuerpoDe(reglas, "moddulo_projects");
@@ -41,7 +46,7 @@ describe("firestore.rules: las subcolecciones de documentos del proyecto son sol
     expect(cuerpo!).not.toContain("match/");
   });
   it("nada en el archivo concede acceso a una ruta que contenga `documentos` (ni por nombre)", () => {
-    expect(normalizar(reglas)).not.toMatch(/documentos(Subidas|Resumen)?\//);
+    expect(normalizar(reglas)).not.toMatch(/documentos(Subidas|Resumen|Freno)?\//);
   });
   it("prueba del escáner: detecta un anidado, un comodín recursivo y un bloque ausente", () => {
     const mal = "match /moddulo_projects/{p} { allow read: if true; match /documentos/{d} { allow read: if true; } }";

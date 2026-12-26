@@ -3,13 +3,16 @@
 // las reglas ya desplegadas solo permiten `create` con `resource == null` y hasta 50 MB en la ruta devuelta).
 //   Cuerpo: { nombre: string, bytes: number }
 //   200 { subidaId, ruta, expiraEn } · 400 solicitud_invalida | vacio | tope_bytes · 401 · 404 «Proyecto no encontrado» (el MISMO para no colaborador,
-//   rol sin permiso, proyecto inexistente o en papelera) · 429 subidas_pendientes | subidas_pendientes_persona (+ Retry-After) · 500.
+//   rol sin permiso, proyecto inexistente o en papelera) · 429 subidas_pendientes | subidas_pendientes_persona | pdf_pausado (+ Retry-After) · 500.
+// Freno por persona (1a-1c-2, H-V170): si el nombre termina en .pdf y la persona ya tuvo varios PDF rechazados por nuestro vigilante en las últimas 24 h, se responde 429
+// `pdf_pausado` ANTES de crear la subida (así no sube hasta 50 MB en vano).
 // El rol sale del proyecto leído en el servidor; la ruta del objeto se arma aquí con el uid de la SESIÓN; del cliente solo se usan nombre y tamaño declarado.
 import { after, NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/server/auth-helpers";
 import { adminDb, adminStorage } from "@/lib/firebase-admin";
 import { BYTES_MAX } from "@/lib/moddulo/documentos/constantes";
 import { barrerSubidasExpiradas } from "@/lib/moddulo/documentos/barridoSubidas";
+import { estadoFreno, leerMarcasFreno, segundosParaReintentar } from "@/lib/moddulo/documentos/freno";
 import { nombreParaMostrar } from "@/lib/moddulo/documentos/nombres";
 import { puedeSubirDocumentos, rolDeColaborador } from "@/lib/moddulo/documentos/permisos";
 import { COLECCION_SUBIDAS, decidirSolicitud, generarSubidaId, nuevaSubida, rutaSubida, type SubidaPendiente } from "@/lib/moddulo/documentos/subidas";
@@ -52,6 +55,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (b.bytes < 1) return rechazo("vacio", 400);
     if (b.bytes > BYTES_MAX) return rechazo("tope_bytes", 400);
     const nombre = nombreParaMostrar(b.nombre);
+    if (/\.pdf$/i.test(nombre)) {
+      const f = estadoFreno(await leerMarcasFreno(adminDb as never, session.uid), Date.now());
+      if (f.bloqueado) {
+        const seg = segundosParaReintentar(f.liberaEnMs);
+        return rechazo("pdf_pausado", 429, { reintentarEnSegundos: seg }, { "Retry-After": String(seg) });
+      }
+    }
 
     const subidaId = generarSubidaId();
     const ahoraMs = Date.now();

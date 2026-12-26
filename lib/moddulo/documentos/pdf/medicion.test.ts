@@ -1,9 +1,11 @@
 // lib/moddulo/documentos/pdf/medicion.test.ts
 import { describe, expect, it } from "vitest";
+import { PDF_HIJO_MARGEN_MB, PDF_HIJO_RSS_MAX_MB, PDF_HIJO_RSS_PISO_MB } from "../constantes";
 import { leerLimiteCgroupBytes, limiteDeCgroup, medirRssMb, resolverTopeMemoriaMb, rssDePs, rssDeProcStatus } from "./medicion";
 
 const GB = 1024 ** 3;
-const cfg = { maximoMb: 900, pisoMb: 700, margenMb: 150 };
+// Las constantes REALES (antes un piso local de 700 que ya no era el vigente: tras medir el hijo en S, el piso es 400).
+const cfg = { maximoMb: PDF_HIJO_RSS_MAX_MB, pisoMb: PDF_HIJO_RSS_PISO_MB, margenMb: PDF_HIJO_MARGEN_MB };
 
 describe("memoria del hijo", () => {
   it("Linux: VmRSS de /proc/<pid>/status", async () => {
@@ -64,7 +66,7 @@ describe("tope de memoria DINÁMICO = min(máximo, límite − padre − margen)
     expect(a.topeMb).toBeGreaterThan(b.topeMb);
   });
   it("por debajo del piso NO es viable (no se lanza el hijo: mataría PDF legítimos)", async () => {
-    expect(await resolverTopeMemoriaMb(cfg, f({ c: 1 * GB, padre: 400 }))).toMatchObject({ topeMb: 474, viable: false });
+    expect(await resolverTopeMemoriaMb(cfg, f({ c: 1 * GB, padre: 500 }))).toMatchObject({ topeMb: 374, viable: false }); // 1024 − 500 − 150 < piso (400)
   });
   it("elige la fuente MÁS ESTRICTA entre constrained, cgroup y total", async () => {
     expect(await resolverTopeMemoriaMb(cfg, f({ c: 4 * GB, g: 1100 * 1024 ** 2, t: 16 * GB, padre: 200 }))).toMatchObject({ origen: "cgroup", topeMb: 750 });
@@ -78,6 +80,6 @@ describe("tope de memoria DINÁMICO = min(máximo, límite − padre − margen)
     expect(r.origen).toBe("sin_dato");
   });
   it("sin dato y un máximo por debajo del piso tampoco es viable", async () => {
-    expect((await resolverTopeMemoriaMb({ ...cfg, maximoMb: 600 }, f({ padre: 1 }))).viable).toBe(false);
+    expect((await resolverTopeMemoriaMb({ ...cfg, maximoMb: 300 }, f({ padre: 1 }))).viable).toBe(false);
   });
 });

@@ -11,14 +11,14 @@
 //    Quien llama lo trata como error interno (la subida vuelve a pendiente). NUNCA hay lectura de respaldo en este proceso.
 import { PDF_HIJO_ARRANQUE_MAX_MS, PDF_HIJO_HEAP_MB, PDF_HIJO_MARGEN_MB, PDF_HIJO_REINTENTOS_OTRO, PDF_HIJO_RSS_MAX_MB, PDF_HIJO_RSS_PISO_MB, PDF_HIJO_SALIDA_MAX_BYTES, PDF_HIJO_SCRIPT, PDF_HIJO_SONDEO_MS, PDF_HIJO_STDERR_MAX_BYTES, PDF_HIJO_TIEMPO_MAX_MS, PDF_HIJO_FALLOS_MEDICION_MAX } from "../constantes";
 import { aviso } from "../avisos";
-import { LectorPdfNoDisponible, type ResultadoPdf } from "../extraerPdf";
+import type { ResultadoPdf } from "../extraerPdf";
+import { LectorPdfNoDisponible } from "./errores";
 import { configNucleoPdf } from "./configNucleo";
 import { construirArgumentosHijo, construirEntornoHijo } from "./entornoHijo";
 import { depsReales, ejecutarHijoUnaVez, type DepsEjecutor, type OpcionesEjecutor, type SalidaUnaVez } from "./ejecutorHijo";
 import { resolverTopeMemoriaMb, type FuentesMemoria, type TopeMemoria } from "./medicion";
 import type { ConfigNucleoPdf } from "./protocoloPdf.mjs";
 import type { CausaMuerte } from "./tipos";
-import path from "node:path";
 
 export type ResultadoPdfAislado = ResultadoPdf | { ok: false; motivo: "pdf_excede_limites"; causa: CausaMuerte; cuentaParaFreno: boolean };
 
@@ -53,7 +53,9 @@ export async function leerPdfAislado(bytes: Buffer, deps: DepsLeerPdfAislado = {
     registrar("[documentos] pdf aislado intento=0 ms=0 picoMB=0 resultado=lector_no_disponible infra=sin_memoria");
     throw new LectorPdfNoDisponible("sin_memoria");
   }
-  const script = deps.script ?? path.join(deps.cwd ?? process.cwd(), PDF_HIJO_SCRIPT);
+  // OJO: NO usar `path.join(process.cwd(), …)` aquí. El rastreo de archivos de Next (Turbopack) lo lee como «cualquier archivo del proyecto» y mete en la función de la ruta TODO el repo
+  // (medido en 1a-1c-2: de ~1 500 a 22 000 archivos, cientos de MB de datos geográficos). La cadena normal solo arma una ruta; el hijo se incluye a propósito con `outputFileTracingIncludes`.
+  const script = deps.script ?? `${deps.cwd ?? process.cwd()}/${PDF_HIJO_SCRIPT}`;
   const opciones: OpcionesEjecutor = {
     ejecutable: deps.ejecutable ?? process.execPath,
     args: construirArgumentosHijo({ script, heapMb: PDF_HIJO_HEAP_MB }),
@@ -84,7 +86,8 @@ export async function leerPdfAislado(bytes: Buffer, deps: DepsLeerPdfAislado = {
       registrar(`${base} resultado=lector_no_disponible infra=${s.motivo}`);
       throw new LectorPdfNoDisponible(s.motivo);
     }
-    registrar(`${base} resultado=pdf_excede_limites causa=${s.causa}`);
+    // `senal=` es solo la CLASE de la señal con la que terminó el proceso (SIGABRT, SIGKILL…), nunca contenido ni stderr.
+    registrar(`${base} resultado=pdf_excede_limites causa=${s.causa}${s.senal ? ` senal=${s.senal}` : ""}`);
     // «otro» = una muerte que NO provocó nuestro vigilante: se repite UNA vez con un hijo nuevo antes de rechazar.
     if (s.causa === "otro" && intento < intentos) continue;
     return { ok: false, motivo: "pdf_excede_limites", causa: s.causa, cuentaParaFreno: s.causa !== "otro" };

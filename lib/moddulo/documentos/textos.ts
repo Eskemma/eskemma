@@ -41,6 +41,7 @@ export const TEXTOS_RECHAZO = {
   sin_texto: "No se encontró texto en el archivo.",
   escaneo_largo: "Este PDF parece un escaneo (son imágenes de páginas, sin texto) y tiene más de 20 páginas, así que todavía no se puede leer. Sube una versión con texto o divídelo en partes de hasta 20 páginas.",
   pdf_excede_limites: "No pudimos leer este PDF: es demasiado pesado o complejo para procesarlo con seguridad. Prueba a guardarlo de nuevo desde su programa original, exportarlo como PDF optimizado o dividirlo en partes más pequeñas.",
+  pdf_pausado: "Por ahora no podemos leer más PDF de tu cuenta: varios de los últimos no se pudieron procesar. Vuelve a intentarlo más tarde o sube el documento en Word, Excel o texto.",
   pdf_danado: "El archivo no es un PDF válido o está dañado. Guárdalo de nuevo como PDF desde el programa donde lo creaste y vuelve a subirlo.",
   ocupado: "Estamos leyendo otros documentos en este momento. Inténtalo de nuevo en un momento.",
   error_interno: "No pudimos leer el archivo por un problema de nuestra parte. Inténtalo de nuevo en unos minutos.",

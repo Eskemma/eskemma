@@ -43,7 +43,8 @@ export interface OpcionesEjecutor {
 }
 export type SalidaUnaVez =
   | { tipo: "resultado"; resultado: ResultadoNucleo; picoMb: number; ms: number }
-  | { tipo: "muerte"; causa: CausaMuerte; picoMb: number; ms: number }
+  /** `senal` = CLASE de la señal con la que terminó el proceso (`SIGABRT`, `SIGKILL`…; cualquier otra cosa se reduce a `otra`): nunca contenido. */
+  | { tipo: "muerte"; causa: CausaMuerte; picoMb: number; ms: number; senal?: string }
   | { tipo: "infra"; motivo: MotivoInfra; picoMb: number; ms: number };
 
 export const depsReales: DepsEjecutor = {
@@ -58,6 +59,9 @@ export const depsReales: DepsEjecutor = {
 
 /** V8 imprime estas frases en stderr cuando se queda sin heap: es NUESTRO tope (`--max-old-space-size`) el que se alcanzó, o sea memoria, no una causa ajena. */
 const SIN_MEMORIA_V8 = /heap out of memory|allocation failed|invalid (?:typed )?array length|array buffer allocation failed/i;
+
+/** Solo la CLASE de una señal (`SIGABRT`…), nunca texto libre: va al registro. */
+export const senalParaLog = (s: string | null | undefined): string | undefined => (typeof s === "string" && s !== "" ? (/^SIG[A-Z0-9]{1,12}$/.test(s) ? s : "otra") : undefined);
 
 /** Una lectura con un hijo. Nunca lanza: lo que pasa se devuelve como resultado, muerte (con su causa) o infraestructura. */
 export function ejecutarHijoUnaVez(bytes: Buffer, o: OpcionesEjecutor, d: DepsEjecutor): Promise<SalidaUnaVez> {
@@ -75,7 +79,12 @@ export function ejecutarHijoUnaVez(bytes: Buffer, o: OpcionesEjecutor, d: DepsEj
     let enSondeo = false;
     let bytesSalida = 0;
     let pendiente: Buffer = Buffer.alloc(0);
+    // stderr: SOLO se guardan los primeros y los últimos `stderrMaxBytes / 2` bytes (nunca todo ni se registra su contenido). V8 imprime la frase de «sin heap» y DESPUÉS un
+    // rastro nativo que puede ser largo: con solo la cola la frase podía quedar fuera (O1); con cabeza y cola cae en una de las dos.
+    const mitadStderr = Math.max(1, Math.floor(o.stderrMaxBytes / 2));
+    let cabezaStderr: Buffer = Buffer.alloc(0);
     let colaStderr: Buffer = Buffer.alloc(0);
+    let senalSalida: string | undefined;
     let hijo: HijoLike;
 
     const fin = (): void => {
@@ -84,7 +93,7 @@ export function ejecutarHijoUnaVez(bytes: Buffer, o: OpcionesEjecutor, d: DepsEj
       cancelarSondeo();
       if (guardaCierre) clearTimeout(guardaCierre);
       const ms = d.ahora() - inicio;
-      if (decidida) resolve({ ...decidida, picoMb, ms });
+      if (decidida) resolve({ ...decidida, picoMb, ms, ...(decidida.tipo === "muerte" && senalSalida ? { senal: senalSalida } : {}) });
       else if (resultado) resolve({ tipo: "resultado", resultado, picoMb, ms });
       else resolve({ tipo: "infra", motivo: "antes_de_listo", picoMb, ms });
     };
@@ -110,13 +119,35 @@ export function ejecutarHijoUnaVez(bytes: Buffer, o: OpcionesEjecutor, d: DepsEj
     }
 
     hijo.on("error", () => {
-      // No se pudo lanzar (ENOENT, EACCES…) o falló la comunicación: problema de infraestructura.
-      if (!decidida && !listo) decidida = { tipo: "infra", motivo: "no_lanzado" };
-      fin();
+      if (finalizado) return;
+      // Ya hay respuesta: el cierre normal la entrega; solo se asegura de que el hijo no quede vivo sin dueño.
+      if (resultado) {
+        try {
+          hijo.kill("SIGKILL");
+        } catch {
+          /* ya había salido */
+        }
+        return;
+      }
+      if (!listo) {
+        // No se pudo lanzar (ENOENT, EACCES…) o falló la comunicación antes de empezar: infraestructura. Si por casualidad hay un proceso, se mata igual.
+        if (!decidida) decidida = { tipo: "infra", motivo: "no_lanzado" };
+        try {
+          hijo.kill("SIGKILL");
+        } catch {
+          /* no había proceso */
+        }
+        fin();
+        return;
+      }
+      // Error DESPUÉS de «listo» (p. ej. un `kill` fallido o un fallo del canal): un hijo vivo sin dueño es peor que un error mal etiquetado. Se mata (SIGKILL), se espera su
+      // cierre y se clasifica con la fase real: ya había empezado a trabajar, así que es una muerte «otro» (con su reintento), no infraestructura.
+      matar({ tipo: "muerte", causa: "otro" });
     });
     hijo.stdin.on("error", () => undefined); // EPIPE si el hijo ya murió: lo explica el cierre.
     hijo.stderr.on("data", (c: Buffer) => {
-      colaStderr = Buffer.concat([colaStderr, c]).subarray(-o.stderrMaxBytes);
+      if (cabezaStderr.length < mitadStderr) cabezaStderr = Buffer.concat([cabezaStderr, c]).subarray(0, mitadStderr);
+      colaStderr = Buffer.concat([colaStderr, c]).subarray(-mitadStderr);
     });
     hijo.stdout.on("data", (c: Buffer) => {
       if (decidida || finalizado) return;
@@ -165,10 +196,13 @@ export function ejecutarHijoUnaVez(bytes: Buffer, o: OpcionesEjecutor, d: DepsEj
         }
       }
     });
-    hijo.on("close", () => {
+    hijo.on("close", (_codigo: number | null, senal: string | null) => {
+      senalSalida = senalParaLog(senal);
       if (!decidida && !resultado) {
         if (!listo) decidida = { tipo: "infra", motivo: "antes_de_listo" };
-        else if (SIN_MEMORIA_V8.test(colaStderr.toString("utf8"))) decidida = { tipo: "muerte", causa: "memoria" };
+        // La frase de V8 puede estar al principio o al final del stderr (el rastro nativo va después): se buscan ambos extremos. SIGABRT SIN la frase reconocida sigue siendo
+        // «otro» (con su reintento): no se afirma «memoria» sin evidencia; la señal queda en el registro.
+        else if (SIN_MEMORIA_V8.test(cabezaStderr.toString("utf8")) || SIN_MEMORIA_V8.test(colaStderr.toString("utf8"))) decidida = { tipo: "muerte", causa: "memoria" };
         else decidida = { tipo: "muerte", causa: "otro" };
       }
       fin();

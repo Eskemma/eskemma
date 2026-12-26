@@ -90,8 +90,14 @@ describe.sequential("hijo falso REAL: el vigilante corta lo que corta y el proce
   });
   it("el hijo avisa de su propia falta de memoria", async () => expect((await correr("fallo_memoria")).s).toMatchObject({ tipo: "muerte", causa: "memoria" }));
   it("V8 sin heap en stderr → memoria", async () => expect((await correr("heap")).s).toMatchObject({ tipo: "muerte", causa: "memoria" }));
+  it("O1: la frase de V8 al principio o al final de un stderr LARGO se reconoce (cabeza y cola); solo en medio se pierde", async () => {
+    expect((await correr("heap_cabeza")).s).toMatchObject({ tipo: "muerte", causa: "memoria" });
+    expect((await correr("heap_cola")).s).toMatchObject({ tipo: "muerte", causa: "memoria" });
+    // Límite declarado: en medio de más de 4 KB queda fuera de lo guardado; se clasifica «otro» (un reintento) y no cuenta para el freno.
+    expect((await correr("heap_en_medio")).s).toMatchObject({ tipo: "muerte", causa: "otro" });
+  });
   it("sale con código 3 sin responder → otro", async () => expect((await correr("muere_despues")).s).toMatchObject({ tipo: "muerte", causa: "otro" }));
-  it("una señal ajena (SIGKILL a sí mismo, como el OOM del sistema) → otro", async () => expect((await correr("senal")).s).toMatchObject({ tipo: "muerte", causa: "otro" }));
+  it("una señal ajena (SIGKILL a sí mismo, como el OOM del sistema) → otro, y la CLASE de la señal queda en el resultado", async () => expect((await correr("senal")).s).toMatchObject({ tipo: "muerte", causa: "otro", senal: "SIGKILL" }));
   it("basura en vez del protocolo → otro; resultado con forma inválida → otro", async () => {
     expect((await correr("basura")).s).toMatchObject({ tipo: "muerte", causa: "otro" });
     expect((await correr("resultado_invalido")).s).toMatchObject({ tipo: "muerte", causa: "otro" });

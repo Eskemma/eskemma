@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { _reiniciarAvisoCrc32, ingerir, lineaDeIngesta, type DepsIngesta } from "./ingerir";
 import { Ocupado, crearSemaforo, type Semaforo } from "./semaforo";
 import { TiempoExcedido } from "./guardiaTiempo";
-import { LectorPdfNoDisponible } from "./extraerPdf";
+import { extraerPdf } from "./extraerPdf";
+import { LectorPdfNoDisponible } from "./pdf/errores";
 import { CAPACIDAD_CARACTERES, ESCANEO_PAGINAS_MAX } from "./constantes";
 import { textoRechazo } from "./textos";
 import { huellaDeBytes, docIdDeHuella } from "./versiones";
@@ -17,7 +18,8 @@ const T = "La educación pública en el municipio mejoró durante 2025. ".repeat
 function deps(extra: Partial<DepsIngesta> = {}): DepsIngesta & { lineas: string[] } {
   const lineas: string[] = [];
   let t = 1000;
-  return { registrar: (l) => lineas.push(l), ahora: () => (t += 25), rssMB: () => 123.6, avisarCrc32: () => undefined, lineas, ...extra };
+  // Solo PRUEBAS: el lector de PDF EN PROCESO (el de antes), para no lanzar un hijo real en cada caso que ingiere un PDF. La app NO tiene este camino: ver «O3» abajo.
+  return { registrar: (l) => lineas.push(l), ahora: () => (t += 25), rssMB: () => 123.6, avisarCrc32: () => undefined, lineas, leerPdf: (b) => extraerPdf(b) as never, ...extra };
 }
 
 describe("ingerir: un caso por tipo, con las cifras y el estado", () => {
@@ -69,7 +71,7 @@ describe("ingerir: identidad (docId y huella salen de los bytes, antes de extrae
     const b = crearPdf({ paginas: [T] });
     const copia = Buffer.from(b);
     const espia = vi.fn(async (buf: Buffer) => ({ ok: true as const, estado: "listo" as const, texto: "texto", paginas: 1, avisos: [] }));
-    await ingerir(b, deps({ extraerPdf: espia as never }));
+    await ingerir(b, deps({ leerPdf: espia as never }));
     expect(espia.mock.calls[0][0]).toBe(b);
     expect(b.equals(copia)).toBe(true);
   });
@@ -79,7 +81,7 @@ describe("ingerir: yaExiste salta la extracción", () => {
   it("si ya existe, no se extrae nada, no se pide lugar al semáforo y se devuelve omitido", async () => {
     const semaforo = { ejecutar: vi.fn(), estado: () => ({ enCurso: 0, esperando: 0 }) } as unknown as Semaforo;
     const extraer = vi.fn();
-    const d = deps({ yaExiste: () => true, semaforo, extraerPdf: extraer as never });
+    const d = deps({ yaExiste: () => true, semaforo, leerPdf: extraer as never });
     const r = await ingerir(crearPdf({ paginas: [T] }), d);
     expect(r).toMatchObject({ ok: true, omitido: true, tipo: "pdf" });
     expect(semaforo.ejecutar).not.toHaveBeenCalled();
@@ -135,7 +137,7 @@ describe("ingerir: semáforo y errores", () => {
   });
   it("libera el semáforo aunque la extracción falle (la siguiente ingesta entra)", async () => {
     const semaforo = crearSemaforo({ programar: () => () => undefined });
-    const mal = deps({ semaforo, extraerPdf: (async () => { throw new Error("secreto del proveedor"); }) as never });
+    const mal = deps({ semaforo, leerPdf: (async () => { throw new Error("secreto del proveedor"); }) as never });
     expect(await ingerir(crearPdf({ paginas: [T] }), mal)).toMatchObject({ ok: false, motivo: "error_interno" });
     expect(semaforo.estado().enCurso).toBe(0);
     expect(await ingerir(docx(p("sí")), deps({ semaforo }))).toMatchObject({ ok: true });
@@ -151,12 +153,12 @@ describe("ingerir: semáforo y errores", () => {
       dentro--;
       return { ok: true, estado: "listo", texto: "t", paginas: 1, avisos: [] };
     }) as never;
-    const d = () => deps({ semaforo, extraerPdf: lento });
+    const d = () => deps({ semaforo, leerPdf: lento });
     await Promise.all([ingerir(crearPdf({ paginas: [T] }), d()), ingerir(crearPdf({ paginas: [T + "!"] }), d())]);
     expect(maximo).toBe(1);
   });
   it("un error que no es del archivo → error_interno, sin filtrar el mensaje ni nada del contenido", async () => {
-    const d = deps({ extraerPdf: (async () => { throw Object.assign(new Error("clave sk-secreta en /ruta/x"), { name: "ErrorRaro" }); }) as never });
+    const d = deps({ leerPdf: (async () => { throw Object.assign(new Error("clave sk-secreta en /ruta/x"), { name: "ErrorRaro" }); }) as never });
     const r = await ingerir(crearPdf({ paginas: [T] }), d);
     expect(r).toEqual({ ok: false, motivo: "error_interno", texto: textoRechazo("error_interno") });
     expect(JSON.stringify(r)).not.toContain("sk-secreta");
@@ -164,12 +166,12 @@ describe("ingerir: semáforo y errores", () => {
     expect(d.lineas[0]).toContain("resultado=error:ErrorRaro");
   });
   it("la librería de PDF que no carga también es error_interno (no culpa al archivo)", async () => {
-    const d = deps({ extraerPdf: (async () => { throw new LectorPdfNoDisponible(); }) as never });
+    const d = deps({ leerPdf: (async () => { throw new LectorPdfNoDisponible(); }) as never });
     expect(await ingerir(crearPdf({ paginas: [T] }), d)).toMatchObject({ ok: false, motivo: "error_interno" });
     expect(d.lineas[0]).toContain("resultado=lector_no_disponible");
   });
   it("un tiempo excedido dentro del lector es un rechazo conocido", async () => {
-    const d = deps({ extraerPdf: (async () => { throw new TiempoExcedido(); }) as never });
+    const d = deps({ leerPdf: (async () => { throw new TiempoExcedido(); }) as never });
     expect(await ingerir(crearPdf({ paginas: [T] }), d)).toMatchObject({ ok: false, motivo: "tiempo_excedido" });
   });
 });
@@ -220,5 +222,43 @@ describe("ingerir: UNA línea de registro por ingestión, sin nombres ni ids ni 
   });
   it("lineaDeIngesta redondea ms y memoria", () => {
     expect(lineaDeIngesta({ tipo: "pdf", bytes: 10, ms: 12.6, rssMB: 380.4, resultado: "ok" })).toBe("[documentos] ingesta tipo=pdf bytes=10 ms=13 rssMB=380 resultado=ok");
+  });
+});
+
+describe("O3 (1a-1c-2): la ingesta de PDF pasa SIEMPRE por la lectura aislada", () => {
+  it("por omisión (sin dependencias) un PDF se lee con `leerPdfAislado`, nunca en proceso", async () => {
+    vi.resetModules();
+    const aislado = vi.fn(async () => ({ ok: true as const, estado: "listo" as const, texto: "texto aislado", paginas: 1, avisos: [] }));
+    vi.doMock("./pdf/leerPdfAislado", () => ({ leerPdfAislado: aislado }));
+    const enProceso = vi.fn();
+    vi.doMock("./extraerPdf", () => ({ extraerPdf: enProceso }));
+    const { ingerir: ingerirNuevo } = await import("./ingerir");
+    const r = await ingerirNuevo(crearPdf({ paginas: [T] }), { registrar: () => undefined, avisarCrc32: () => undefined });
+    expect(r).toMatchObject({ ok: true, tipo: "pdf", texto: "texto aislado" });
+    expect(aislado).toHaveBeenCalledTimes(1);
+    expect(enProceso).not.toHaveBeenCalled();
+    vi.doUnmock("./pdf/leerPdfAislado");
+    vi.doUnmock("./extraerPdf");
+    vi.resetModules();
+  });
+  it("un rechazo terminal del vigilante llega con su texto y marca `cuentaParaFreno` (solo si cuenta)", async () => {
+    const cuenta = deps({ leerPdf: (async () => ({ ok: false, motivo: "pdf_excede_limites", causa: "tiempo", cuentaParaFreno: true })) as never });
+    expect(await ingerir(crearPdf({ paginas: [T] }), cuenta)).toMatchObject({ ok: false, motivo: "pdf_excede_limites", texto: textoRechazo("pdf_excede_limites"), cuentaParaFreno: true });
+    const noCuenta = deps({ leerPdf: (async () => ({ ok: false, motivo: "pdf_excede_limites", causa: "otro", cuentaParaFreno: false })) as never });
+    const r = await ingerir(crearPdf({ paginas: [T] }), noCuenta);
+    expect(r).toMatchObject({ ok: false, motivo: "pdf_excede_limites" });
+    expect(r).not.toHaveProperty("cuentaParaFreno");
+    expect(noCuenta.lineas[0]).toContain("resultado=pdf_excede_limites");
+  });
+  it("un rechazo de DOMINIO (protegido) NO marca el freno", async () => {
+    const d = deps({ leerPdf: (async () => ({ ok: false, motivo: "protegido" })) as never });
+    expect(await ingerir(crearPdf({ paginas: [T] }), d)).not.toHaveProperty("cuentaParaFreno");
+  });
+  it("el hijo que no está disponible es error interno (la subida vuelve a pendiente), nunca una lectura en proceso", async () => {
+    const enProceso = vi.fn();
+    const d = deps({ leerPdf: (async () => { throw new LectorPdfNoDisponible("sin_medicion"); }) as never });
+    expect(await ingerir(crearPdf({ paginas: [T] }), d)).toMatchObject({ ok: false, motivo: "error_interno" });
+    expect(enProceso).not.toHaveBeenCalled();
+    expect(d.lineas[0]).toContain("resultado=lector_no_disponible");
   });
 });

@@ -2,7 +2,7 @@
 // docs-1a-1b — EL RECORRIDO de `registrar` (la ruta solo traduce {status, body}). SOLO SERVIDOR. Todo lo externo entra por `deps` (Firestore, almacén, semáforo,
 // ingesta, reloj), así que cada punto de caída se prueba sin red.
 //
-//  rol → subida (la de la persona) → semáforo → T1 reclama (`registrando`, lease) → metadatos (tamaño contra lo declarado) → PDF apagado (rango, sin descargar)
+//  rol → subida (la de la persona) → semáforo → T1 reclama (`registrando`, lease) → metadatos (tamaño contra lo declarado) → PDF: apagado o FRENADO por persona (rango, sin descargar)
 //  → descarga UNA vez con la generación fijada → sha-256 → docId (anotado en la subida) → ¿ya existe? → `ingerir` (con el turno ya tomado) → `original` y
 //  `texto.txt` (ifGenerationMatch: 0) bajo la ruta DEFINITIVA → T2 (árbitro: resumen + documentos del mismo nombre + `tx.create` + subida `consumida`, TODO en una
 //  transacción) → borra el provisional. El semáforo se suelta cuando los bytes ya se soltaron.
@@ -15,6 +15,7 @@ import { ingerir as ingerirReal, lineaDeIngesta, RESULTADOS_INGESTA_BASE, type R
 import { nombreClave } from "./nombres";
 import { duenoDeProyecto, puedeSubirDocumentos, rolDeColaborador } from "./permisos";
 import { COLECCION_DOCUMENTOS, COLECCION_RESUMEN, COLECCION_SUBIDAS, DOC_RESUMEN, rutaDefinitiva, rutaSubida, subidaVigente, type SubidaPendiente } from "./subidas";
+import { COLECCION_FRENO, conGolpe, estadoFreno, leerMarcasFreno, segundosParaReintentar, type DocFreno } from "./freno";
 import { decidirVersionConResumen, RESUMEN_VACIO, type ResumenDocumentos } from "./resumen";
 import { Ocupado, semaforoDeInstancia, type Semaforo } from "./semaforo";
 import { TEXTOS_RECHAZO, textoRechazo } from "./textos";
@@ -124,11 +125,19 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
     return { status: 200, body: { duplicado: true, docId, ...(estado ? { estado } : {}), texto: "Este documento ya está en el proyecto." } };
   };
 
+  /** La respuesta de una subida ya rechazada: 422 con su texto; el freno por persona (`pdf_pausado`) contesta 429 con `Retry-After`, como la primera vez. */
+  const respuestaDeRechazoGuardado = async (m: string): Promise<Respuesta> => {
+    if (m !== "pdf_pausado") return cuerpoRechazo(m, 422);
+    const f = estadoFreno(await leerMarcasFreno(d.db, p.uid), ahora());
+    const seg = f.bloqueado ? segundosParaReintentar(f.liberaEnMs) : 1;
+    return cuerpoRechazo("pdf_pausado", 429, { reintentarEnSegundos: seg }, { "Retry-After": String(seg) });
+  };
+
   // Subida ya cerrada por un intento anterior (la respuesta se perdió): se contesta lo mismo, sin repetir nada.
   if (sub0.estado === "consumida" && sub0.docId) return duplicado(sub0.docId);
   if (sub0.estado === "rechazada") {
     const m = sub0.motivo ?? "error_interno";
-    return cuerpoRechazo(m, 422);
+    return respuestaDeRechazoGuardado(m);
   }
   if (!subidaVigente(sub0, ahora())) return cuerpoRechazo("subida_expirada", 410);
 
@@ -147,14 +156,32 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
   /** Verdadero cuando la subida ya quedó cerrada (consumida o rechazada): un error posterior NO debe devolverla a `pendiente`. */
   let cerrada = false;
 
-  const cerrarRechazada = async (motivo: string, status: number, extra: Record<string, unknown> = {}): Promise<Respuesta> => {
+  const cerrarRechazada = async (motivo: string, status: number, extra: Record<string, unknown> = {}, headers?: Record<string, string>): Promise<Respuesta> => {
     // Registro primero (así un reintento recibe lo mismo), objeto después (si cae aquí lo recoge el barrido).
     const cierre = { estado: "rechazada" as const, leaseHastaMs: null };
     await subRef.update({ ...cierre, motivo });
     cerrada = true;
     await d.almacen.borrar(rutaProvisional).catch(() => undefined);
     resultadoLog = motivo;
-    return cuerpoRechazo(motivo, status, extra);
+    return cuerpoRechazo(motivo, status, extra, headers);
+  };
+  /**
+   * Rechazo TERMINAL por nuestro vigilante (tiempo, memoria o salida): cierra la subida como rechazada Y anota el golpe en `documentosFreno/{uid}` en la MISMA transacción (H-V170),
+   * así nunca queda uno sin el otro. Un fallo de la transacción NO cierra la subida (vuelve a `pendiente` por el camino de errores).
+   */
+  const cerrarRechazadaConGolpe = async (motivo: string, status: number): Promise<Respuesta> => {
+    const frenoRef = d.db.collection(COLECCION_FRENO).doc(p.uid);
+    await d.db.runTransaction(async (tx) => {
+      const fs = await tx.get(frenoRef);
+      const previo = fs.exists ? (fs.data() as Partial<DocFreno>) : {};
+      const cierre = { estado: "rechazada" as const, leaseHastaMs: null };
+      tx.update(subRef, { ...cierre, motivo });
+      tx.set(frenoRef, { ...previo, golpes: conGolpe(previo.golpes, ahora()) });
+    });
+    cerrada = true;
+    await d.almacen.borrar(rutaProvisional).catch(() => undefined);
+    resultadoLog = motivo;
+    return cuerpoRechazo(motivo, status);
   };
   const liberarReclamo = () => subRef.update({ estado: "pendiente", leaseHastaMs: null }).catch(() => undefined);
 
@@ -193,7 +220,7 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
           return duplicado(reclamo.docId);
         }
         sinProcesar(motivoParaLog(reclamo.razon));
-        return cuerpoRechazo(reclamo.razon, 422);
+        return await respuestaDeRechazoGuardado(reclamo.razon);
       }
       await punto("reclamada");
 
@@ -211,12 +238,16 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
         if (meta.size > BYTES_MAX) return await cerrarRechazada("tope_bytes", 400);
         if (meta.size !== sub0.bytesDeclarados) return await cerrarRechazada("archivo_distinto", 400);
 
-        // 4. PDF apagado: se decide con los primeros bytes, ANTES de descargar.
-        if (!pdfHabilitado) {
-          const inicioObj = await d.almacen.leerInicio(rutaProvisional, Math.min(BYTES_INICIO_OBJETO, meta.size), meta.generation);
-          if (pareceFirmaPdf(inicioObj)) {
-            tipoLog = "pdf";
-            return await cerrarRechazada("pdf_apagado", 422);
+        // 4. PDF: se reconoce por los primeros bytes (rango), ANTES de descargar hasta 50 MB. Apagado → `pdf_apagado`. Encendido → freno por persona (H-V170): si ya tuvo
+        //    `FRENO_PDF_GOLPES` rechazos de nuestro vigilante dentro de la ventana, NO se lanza el hijo (`pdf_pausado`, 429 con Retry-After, objeto borrado).
+        const inicioObj = await d.almacen.leerInicio(rutaProvisional, Math.min(BYTES_INICIO_OBJETO, meta.size), meta.generation);
+        if (pareceFirmaPdf(inicioObj)) {
+          tipoLog = "pdf";
+          if (!pdfHabilitado) return await cerrarRechazada("pdf_apagado", 422);
+          const f = estadoFreno(await leerMarcasFreno(d.db, p.uid), ahora());
+          if (f.bloqueado) {
+            const seg = segundosParaReintentar(f.liberaEnMs);
+            return await cerrarRechazada("pdf_pausado", 429, { reintentarEnSegundos: seg }, { "Retry-After": String(seg) });
           }
         }
 
@@ -251,6 +282,8 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
         await punto("ingerida");
         if (!r.ok) {
           if (r.motivo === "error_interno") throw new Error(ERROR_INGESTA);
+          // `pdf_excede_limites` es TERMINAL (422, subida rechazada); si lo causó nuestro vigilante (tiempo, memoria o salida) además cuenta para el freno.
+          if (r.cuentaParaFreno) return await cerrarRechazadaConGolpe(r.motivo, 422);
           return await cerrarRechazada(r.motivo, 422);
         }
         if (r.omitido) throw new Error("ingesta_omitida");

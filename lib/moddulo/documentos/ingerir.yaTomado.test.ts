@@ -23,6 +23,6 @@ describe("ingerir: semáforo «ya_tomado»", () => {
   it("con «ya_tomado» un rechazo y un error siguen saliendo igual (ocupado nunca, porque no espera)", async () => {
     expect(await ingerir(Buffer.from("   "), { ...base, semaforo: "ya_tomado" })).toMatchObject({ ok: false, motivo: "sin_texto" });
     const extraer = (async () => { throw new Error("x"); }) as never;
-    expect(await ingerir(docx(p("a")), { ...base, semaforo: "ya_tomado", extraerPdf: extraer })).toMatchObject({ ok: true }); // docx no usa extraerPdf
+    expect(await ingerir(docx(p("a")), { ...base, semaforo: "ya_tomado", leerPdf: extraer })).toMatchObject({ ok: true }); // docx no usa leerPdf
   });
 });

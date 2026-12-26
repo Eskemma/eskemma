@@ -242,7 +242,10 @@ describe("PDF apagado: se rechaza leyendo solo los primeros bytes, ANTES de desc
   it("con la constante encendida (pdfHabilitado) un PDF con texto se procesa", async () => {
     const pdf = crearPdf({ paginas: ["La educación pública del municipio mejoró durante 2025. ".repeat(6)] });
     escenario({ bytes: pdf, nombre: "Informe.pdf" });
-    const r = await ir("owner", { pdfHabilitado: true });
+    // El lector de PDF EN PROCESO solo se inyecta aquí, para no lanzar un hijo real en esta prueba (la app no tiene ese camino: ver «O3» en ingerir.test.ts).
+    const { ingerir: ingerirReal } = await import("./ingerir");
+    const { extraerPdf } = await import("./extraerPdf");
+    const r = await ir("owner", { pdfHabilitado: true, ingerir: (b, di) => ingerirReal(b, { ...di, leerPdf: (x) => extraerPdf(x) as never }) });
     expect(r).toMatchObject({ status: 201, body: { tipo: "pdf", paginas: 1 } });
   });
 });
@@ -762,9 +765,11 @@ describe("carrera sobre la MISMA subida (caso 5 de R2): comportamiento intacto",
 });
 
 describe("vocabulario cerrado: la lectura aislada de PDF (1a-1c-1)", () => {
-  it("pdf_excede_limites es un resultado válido de la línea de registro y un valor inventado no", () => {
+  it("pdf_excede_limites y pdf_pausado son resultados válidos de la línea de registro y un valor inventado no", () => {
     expect(esResultadoRegistro("pdf_excede_limites")).toBe(true);
     expect(RESULTADOS_REGISTRO).toContain("pdf_excede_limites");
+    expect(esResultadoRegistro("pdf_pausado")).toBe(true);
+    expect(RESULTADOS_REGISTRO).toContain("pdf_pausado");
     expect(esResultadoRegistro("pdf_inventado")).toBe(false);
   });
 });

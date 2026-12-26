@@ -1,5 +1,5 @@
 // lib/moddulo/documentos/pdf/leerPdfAislado.real.test.ts
-// El hijo REAL con pdf.js (~560 MB cada uno, ~1,5 s): pocos casos, en SERIE y con límites reducidos y una bomba PEQUEÑA. Se afirma por qué murió, no cuánto tardó.
+// El hijo REAL con pdf.js (cada hijo ocupa ~80 a 220 MB —medido en el spike S: 78 a 91 MB con un PDF normal—, ~1,5 s): pocos casos, en SERIE y con límites reducidos y una bomba PEQUEÑA. Se afirma por qué murió, no cuánto tardó.
 import { describe, expect, it } from "vitest";
 import { crearPdf } from "../__tests__/fixtures/pdfPrueba";
 import { leerPdfAislado } from "./leerPdfAislado";

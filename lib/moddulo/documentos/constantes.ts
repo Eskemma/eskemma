@@ -84,7 +84,7 @@ export const LEASE_REGISTRO_MS = 3 * 60_000;
 export const BARRIDO_MAX_ELEMENTOS = 20;
 /**
  * INTERRUPTOR ÚNICO del PDF en la ruta `registrar` (1a-1b: APAGADO). Apagado, `registrar` rechaza un PDF con `pdf_apagado` leyendo solo sus primeros bytes, ANTES de
- * descargar hasta 50 MB. Se enciende en 1a-1c, cuando exista la defensa de H-V161 (leer el PDF en un proceso aparte que se mata por tiempo y memoria).
+ * descargar hasta 50 MB. Desde 1a-1c-2 la ingesta de PDF YA pasa por la lectura aislada (H-V161), pero el interruptor SIGUE APAGADO: se enciende en 1a-1c-4, después de verificar en Vercel (bloque V) y de migrar el chat al mismo semáforo (1a-1c-3).
  */
 export const PDF_HABILITADO = false;
 /** Bytes que se leen del inicio de un objeto (por rango) para reconocer un PDF sin descargarlo. */
@@ -132,7 +132,7 @@ export const PDF_HIJO_HEAP_MB = 512;
  * más 64 KB para el resto del mensaje. Un hijo que escriba más se mata (causa `salida`).
  */
 export const PDF_HIJO_SALIDA_MAX_BYTES = Math.ceil(CAPACIDAD_CARACTERES * 6) + 64 * 1024;
-/** Lo que se conserva del final de stderr del hijo (solo para reconocer «sin memoria» de V8; nunca se registra el contenido). */
+/** Lo que se conserva del stderr del hijo: la MITAD del principio y la MITAD del final (2 KB + 2 KB). Solo para reconocer «sin memoria» de V8, cuya frase puede quedar al principio de un rastro largo; nunca se registra el contenido. */
 export const PDF_HIJO_STDERR_MAX_BYTES = 4 * 1024;
 /** Veces que se repite UNA lectura cuya muerte no se debe a nuestro vigilante (señal ajena, código ≠ 0 sin respuesta): 1 reintento con un hijo nuevo. */
 export const PDF_HIJO_REINTENTOS_OTRO = 1;
@@ -148,3 +148,10 @@ export const PDF_HIJO_SCRIPT = "lib/moddulo/documentos/pdf/hijoPdf.mjs";
  * (`--allow-addons`) debilita justo lo que se quiere. Lo reevalúa el spike S. La bandera depende de la versión de Node (`entornoHijo.ts`).
  */
 export const PDF_HIJO_USAR_PERMISOS = false;
+
+// ── freno por persona (1a-1c-2; H-V170) ──────────────────────────────────────────────────────────────────────────────────────────────
+// Cada PDF que agota el tiempo, la memoria o la salida del hijo cuesta hasta ~12 s de CPU y ~1 GB. Para que una persona no pueda encadenarlos, las últimas marcas de tiempo de ESOS
+// rechazos (solo `tiempo`, `memoria` y `salida`: nunca `otro`) se guardan en `documentosFreno/{uid}` y, con `FRENO_PDF_GOLPES` dentro de `FRENO_PDF_VENTANA_MS`, esa persona no puede
+// subir ni leer PDF hasta que el más viejo salga de la ventana. PROVISIONAL: en el spike S (7 PDF legítimos) ninguno se acercó al límite (≤ 969 ms y ≤ 241 MB frente a 12 s y 900 MB).
+export const FRENO_PDF_GOLPES = 3;
+export const FRENO_PDF_VENTANA_MS = 24 * 60 * 60_000;

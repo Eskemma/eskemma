@@ -2,7 +2,7 @@
 // El ejecutor con un proceso SIMULADO, un reloj controlado y una medición de memoria guionizada: cada desenlace sin lanzar nada.
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
-import { ejecutarHijoUnaVez, type DepsEjecutor, type HijoLike, type OpcionesEjecutor } from "./ejecutorHijo";
+import { ejecutarHijoUnaVez, senalParaLog, type DepsEjecutor, type HijoLike, type OpcionesEjecutor } from "./ejecutorHijo";
 import { configNucleoPdf } from "./configNucleo";
 
 class HijoFalso extends EventEmitter implements HijoLike {
@@ -351,5 +351,115 @@ describe("vigilancia", () => {
     const r = await p;
     expect(r.tipo).toBe("resultado");
     expect(JSON.stringify(r)).not.toContain("xxxx");
+  });
+});
+
+describe("O1: stderr con CABEZA y COLA (la frase de V8 puede quedar fuera de la cola)", () => {
+  const FRASE = "heap out of memory";
+  const largo = (antes: number, despues: number) => Buffer.from(`${"x".repeat(antes)}${FRASE}${"y".repeat(despues)}`);
+  it("la frase al PRINCIPIO de un stderr largo (el rastro nativo va después) → memoria", async () => {
+    const m = montaje();
+    const p = ejecutarHijoUnaVez(bytes, opciones({ stderrMaxBytes: 64 }), m.deps);
+    m.hijo.linea({ t: "listo" });
+    m.hijo.err.emit("data", largo(0, 5000));
+    m.hijo.cerrar(null, "SIGABRT");
+    expect(await p).toMatchObject({ tipo: "muerte", causa: "memoria", senal: "SIGABRT" });
+  });
+  it("la frase al FINAL → memoria (como antes)", async () => {
+    const m = montaje();
+    const p = ejecutarHijoUnaVez(bytes, opciones({ stderrMaxBytes: 64 }), m.deps);
+    m.hijo.linea({ t: "listo" });
+    m.hijo.err.emit("data", largo(5000, 0));
+    m.hijo.cerrar(134);
+    expect(await p).toMatchObject({ tipo: "muerte", causa: "memoria" });
+  });
+  it("la frase partida en varios trozos de stderr, al principio, también se reconoce", async () => {
+    const m = montaje();
+    const p = ejecutarHijoUnaVez(bytes, opciones({ stderrMaxBytes: 64 }), m.deps);
+    m.hijo.linea({ t: "listo" });
+    m.hijo.err.emit("data", Buffer.from("heap out"));
+    m.hijo.err.emit("data", Buffer.from(` of memory${"z".repeat(4000)}`));
+    m.hijo.cerrar(null, "SIGABRT");
+    expect(await p).toMatchObject({ tipo: "muerte", causa: "memoria" });
+  });
+  it("lo guardado está ACOTADO: la frase solo en medio de un stderr enorme se pierde y se clasifica «otro» (límite declarado)", async () => {
+    const m = montaje();
+    const p = ejecutarHijoUnaVez(bytes, opciones({ stderrMaxBytes: 64 }), m.deps);
+    m.hijo.linea({ t: "listo" });
+    m.hijo.err.emit("data", largo(5000, 5000));
+    m.hijo.cerrar(134);
+    expect(await p).toMatchObject({ tipo: "muerte", causa: "otro" });
+  });
+  it("SIGABRT SIN la frase reconocida → «otro» (con su reintento), con la señal en el resultado (clase, no contenido)", async () => {
+    const m = montaje();
+    const p = ejecutarHijoUnaVez(bytes, opciones(), m.deps);
+    m.hijo.linea({ t: "listo" });
+    m.hijo.err.emit("data", Buffer.from("secreto-sintetico: algo raro que no es la frase de V8"));
+    m.hijo.cerrar(null, "SIGABRT");
+    const r = await p;
+    expect(r).toMatchObject({ tipo: "muerte", causa: "otro", senal: "SIGABRT" });
+    expect(JSON.stringify(r)).not.toContain("secreto-sintetico");
+    expect(m.hijo.senales).toEqual([]); // no lo matamos nosotros
+  });
+  it("senalParaLog: solo la CLASE de la señal; cualquier otra cosa se reduce a «otra»", () => {
+    expect(senalParaLog("SIGABRT")).toBe("SIGABRT");
+    expect(senalParaLog("SIGKILL")).toBe("SIGKILL");
+    expect(senalParaLog("algo/raro con secreto")).toBe("otra");
+    expect(senalParaLog(null)).toBeUndefined();
+    expect(senalParaLog("")).toBeUndefined();
+  });
+});
+
+describe("O2: un evento «error» del proceso DESPUÉS de «listo» mata al hijo (SIGKILL) antes de cerrar", () => {
+  it("tras «listo» y sin respuesta: SIGKILL y muerte «otro» (la fase real: ya había empezado), nunca infra/antes_de_listo", async () => {
+    const m = montaje();
+    const p = ejecutarHijoUnaVez(bytes, opciones(), m.deps);
+    m.hijo.linea({ t: "listo" });
+    m.hijo.emit("error", new Error("EPIPE"));
+    expect(await p).toMatchObject({ tipo: "muerte", causa: "otro" });
+    expect(m.hijo.senales).toEqual(["SIGKILL"]);
+    expect(m.hijo.terminado).toBe(true);
+  });
+  it("tras «listo» NO cierra antes de que el proceso muera: espera su cierre (con tope)", async () => {
+    const m = montaje();
+    m.hijo.kill = function (this: HijoFalso, s?: NodeJS.Signals) {
+      this.senales.push(s ?? "SIGTERM");
+      return true; // el proceso tarda en morir
+    } as never;
+    let resuelto = false;
+    const p = ejecutarHijoUnaVez(bytes, opciones({ esperaCierreMs: 40 }), m.deps).then((r) => ((resuelto = true), r));
+    m.hijo.linea({ t: "listo" });
+    m.hijo.emit("error", new Error("x"));
+    await new Promise((r) => setImmediate(r));
+    expect(resuelto).toBe(false);
+    expect(m.hijo.senales).toEqual(["SIGKILL"]);
+    expect(await p).toMatchObject({ tipo: "muerte", causa: "otro" });
+  });
+  it("tras la respuesta: el resultado se conserva y el hijo se mata igual", async () => {
+    const m = montaje();
+    const p = ejecutarHijoUnaVez(bytes, opciones(), m.deps);
+    m.hijo.linea({ t: "listo" });
+    m.hijo.linea({ t: "resultado", r: OK });
+    m.hijo.emit("error", new Error("x"));
+    expect(m.hijo.senales).toContain("SIGKILL");
+    m.hijo.cerrar(0);
+    expect(await p).toMatchObject({ tipo: "resultado" });
+  });
+  it("ANTES de «listo» sigue siendo infraestructura (no_lanzado) y también intenta matar", async () => {
+    const m = montaje();
+    const p = ejecutarHijoUnaVez(bytes, opciones(), m.deps);
+    m.hijo.emit("error", new Error("ENOENT"));
+    expect(await p).toMatchObject({ tipo: "infra", motivo: "no_lanzado" });
+    expect(m.hijo.senales).toEqual(["SIGKILL"]);
+  });
+  it("un kill que lanza no rompe nada", async () => {
+    const m = montaje();
+    m.hijo.kill = (() => {
+      throw new Error("ESRCH");
+    }) as never;
+    const p = ejecutarHijoUnaVez(bytes, opciones({ esperaCierreMs: 20 }), m.deps);
+    m.hijo.linea({ t: "listo" });
+    m.hijo.emit("error", new Error("x"));
+    expect(await p).toMatchObject({ tipo: "muerte", causa: "otro" });
   });
 });

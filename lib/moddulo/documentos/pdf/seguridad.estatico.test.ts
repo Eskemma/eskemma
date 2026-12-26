@@ -67,10 +67,11 @@ describe("el PADRE nunca abre un PDF ni hereda el entorno", () => {
   it("el script del hijo existe en la ruta de la constante", () => expect(existsSync(join(aqui, "../../../..", PDF_HIJO_SCRIPT))).toBe(true));
 });
 
-describe("1a-1c-1 NO está cableado: el interruptor sigue apagado y nada lo llama", () => {
-  it("PDF_HABILITADO es false (se enciende en 1a-1c-4, después de S y V)", () => expect(PDF_HABILITADO).toBe(false));
-  it("ni la ingesta ni la ruta registrar mencionan la lectura aislada", () => {
-    for (const f of ["ingerir.ts", "registrarDocumento.ts"]) expect(readFileSync(join(documentos, f), "utf8"), f).not.toMatch(/leerPdfAislado|ejecutorHijo/);
+describe("1a-1c-2: la ingesta usa la lectura aislada, pero el interruptor SIGUE apagado", () => {
+  it("PDF_HABILITADO es false (se enciende en 1a-1c-4, después de V y de migrar el chat al mismo semáforo)", () => expect(PDF_HABILITADO).toBe(false));
+  it("la ingesta llama a la lectura aislada; el registro solo habla con la ingesta (nunca con el ejecutor)", () => {
+    expect(readFileSync(join(documentos, "ingerir.ts"), "utf8")).toMatch(/leerPdfAislado/);
+    expect(readFileSync(join(documentos, "registrarDocumento.ts"), "utf8")).not.toMatch(/leerPdfAislado|ejecutorHijo/);
   });
   it("el modelo de permisos de Node sigue apagado (con pdf.js no arranca: medido el 26-12-25)", () => expect(PDF_HIJO_USAR_PERMISOS).toBe(false));
 });

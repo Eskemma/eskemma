@@ -6,10 +6,11 @@
 // UNA línea de registro por ingesta: tipo, bytes, ms, rssMB y resultado (nunca nombres, ids ni contenido).
 import { detectar } from "./detectar";
 import { extraerDocx, motivoDeError } from "./extraerDocx";
-import { extraerPdf, LectorPdfNoDisponible } from "./extraerPdf";
 import { extraerTexto } from "./extraerTexto";
 import { extraerXlsx } from "./extraerXlsx";
 import { crearGuardia, type Guardia } from "./guardiaTiempo";
+import { LectorPdfNoDisponible } from "./pdf/errores";
+import { leerPdfAislado, type ResultadoPdfAislado } from "./pdf/leerPdfAislado";
 import { tokensEstimados } from "./presupuesto";
 import { Ocupado, semaforoDeInstancia, type Semaforo } from "./semaforo";
 import { textoRechazo } from "./textos";
@@ -30,7 +31,11 @@ export interface DepsIngesta {
   crearGuardia?: () => Guardia;
   /** Aviso (una vez por proceso) de que el runtime no trae CRC32. */
   avisarCrc32?: () => void;
-  extraerPdf?: typeof extraerPdf;
+  /**
+   * Cómo se lee un PDF. Por omisión, la lectura AISLADA (`leerPdfAislado`: un proceso aparte que se vigila y se mata por tiempo y memoria). Desde 1a-1c-2 la ingesta NO tiene
+   * camino en proceso para PDF (H-V161): inyectar otra función solo sirve para las pruebas.
+   */
+  leerPdf?: (bytes: Buffer) => Promise<ResultadoPdfAislado>;
 }
 
 export type ResultadoIngesta =
@@ -49,10 +54,11 @@ export type ResultadoIngesta =
     }
   /** El llamador ya tenía ese documento: no se extrajo nada. */
   | { ok: true; omitido: true; docId: string; huella: string; tipo: Tipo }
-  | { ok: false; motivo: string; texto: string; docId?: string };
+  /** `cuentaParaFreno`: el rechazo lo causó NUESTRO vigilante (tiempo, memoria o salida): cuenta para el freno por persona (H-V170). */
+  | { ok: false; motivo: string; texto: string; docId?: string; cuentaParaFreno?: true };
 
 /** Lo que devuelve cualquier lector: el PDF añade `estado` y `páginas`. */
-type Extraido = { ok: true; texto: string; avisos: Aviso[]; estado?: EstadoIngesta; paginas?: number } | { ok: false; motivo: string };
+type Extraido = { ok: true; texto: string; avisos: Aviso[]; estado?: EstadoIngesta; paginas?: number } | { ok: false; motivo: string; cuentaParaFreno?: boolean };
 
 let crcAvisado = false;
 /** Solo para pruebas: vuelve a permitir el aviso de CRC32. */
@@ -107,14 +113,14 @@ export async function ingerir(bytes: Buffer, deps: DepsIngesta = {}): Promise<Re
     const r = await ejecutar<Extraido>(async () => {
       avisarCrc32UnaVez(deps);
       const guardia = (deps.crearGuardia ?? (() => crearGuardia()))();
-      if (det.tipo === "pdf") return (deps.extraerPdf ?? extraerPdf)(bytes, { guardia });
+      if (det.tipo === "pdf") return (deps.leerPdf ?? ((b) => leerPdfAislado(b)))(bytes);
       if (det.tipo === "docx") return extraerDocx(bytes, det.zip!, { guardia });
       if (det.tipo === "xlsx") return extraerXlsx(bytes, det.zip!, { guardia });
       return extraerTexto(bytes, det.texto!);
     });
     if (!r.ok) {
       resultadoLog = r.motivo;
-      return { ok: false, motivo: r.motivo, texto: textoRechazo(r.motivo), docId };
+      return { ok: false, motivo: r.motivo, texto: textoRechazo(r.motivo), docId, ...(r.cuentaParaFreno ? { cuentaParaFreno: true as const } : {}) };
     }
     const estado: EstadoIngesta = r.estado ?? "listo";
     resultadoLog = estado === "listo" ? "ok" : estado;

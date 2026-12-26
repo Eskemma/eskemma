@@ -154,6 +154,17 @@ describe("registro: una línea por intento con vocabulario CERRADO", () => {
     await leerPdfAislado(bytes, c3.deps).catch(() => undefined);
     expect(c3.lineas.find((l) => l.includes("pdf aislado"))).toMatch(/resultado=lector_no_disponible infra=sin_medicion$/);
   });
+  it("O1: una muerte con señal deja la CLASE de la señal en el registro (senal=SIGABRT), nunca el stderr", async () => {
+    const c = con(
+      { tipo: "muerte", causa: "otro", picoMb: 10, ms: 5, senal: "SIGABRT" },
+      { tipo: "muerte", causa: "otro", picoMb: 10, ms: 5, senal: "SIGABRT" },
+    );
+    const r = await leerPdfAislado(bytes, c.deps);
+    expect(r).toMatchObject({ ok: false, motivo: "pdf_excede_limites", causa: "otro", cuentaParaFreno: false }); // SIGABRT sin la frase = «otro»: reintento y NO cuenta
+    const l = c.lineas.filter((x) => x.includes("pdf aislado"));
+    expect(l).toHaveLength(2); // con su reintento
+    for (const x of l) expect(x).toMatch(/resultado=pdf_excede_limites causa=otro senal=SIGABRT$/);
+  });
   it("nunca lleva nombres, ids, rutas ni contenido", async () => {
     const c = con(muerte("otro"), muerte("tiempo"));
     await leerPdfAislado(Buffer.from("%PDF- contenido-secreto-sintetico"), c.deps);
