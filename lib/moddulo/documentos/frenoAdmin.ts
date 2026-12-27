@@ -72,3 +72,28 @@ export const cargaDeDesbloqueo = (ahoraMs: number): { golpes: number[]; desbloqu
 
 /** ¿El documento sigue como cuando se listó? (si cambió, se aborta: alguien más lo tocó o hubo otro golpe). */
 export const mismaHuella = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Lo mínimo de Firestore que usa el desbloqueo (Admin SDK real o simulado). */
+export interface DbTransaccional {
+  collection: (n: string) => { doc: (id: string) => unknown };
+  runTransaction: <T>(f: (tx: TxMinima) => Promise<T>) => Promise<T>;
+}
+export interface TxMinima {
+  get: (ref: never) => Promise<{ exists: boolean; data: () => unknown }>;
+  update: (ref: never, data: object) => unknown;
+}
+export type ResultadoDesbloqueo = "desbloqueado" | "cambio_o_ausente";
+
+/**
+ * 1a-1c-3a (observación D): la relectura, la comparación de la huella y la escritura van en UNA transacción de Firestore, así que un golpe nuevo (o cualquier cambio) entre
+ * leer y escribir NO se pisa: si el documento ya no es el que se listó, la transacción no escribe nada («cambio_o_ausente»). ÚNICA escritura del procedimiento.
+ */
+export async function desbloquearEnTransaccion(db: DbTransaccional, id: string, golpesListados: unknown, ahoraMs: number): Promise<ResultadoDesbloqueo> {
+  const ref = db.collection(COLECCION_FRENO).doc(id) as never;
+  return db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists || !mismaHuella(golpesListados, (s.data() as { golpes?: unknown } | undefined)?.golpes)) return "cambio_o_ausente" as const;
+    tx.update(ref, cargaDeDesbloqueo(ahoraMs));
+    return "desbloqueado" as const;
+  });
+}

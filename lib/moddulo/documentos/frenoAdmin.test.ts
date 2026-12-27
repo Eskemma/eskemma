@@ -1,8 +1,9 @@
 // lib/moddulo/documentos/frenoAdmin.test.ts — el procedimiento manual para levantar el freno: ids enmascarados, frase exacta, nada sin confirmación (lógica pura del script).
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { createMockAdminDb } from "@/lib/moddulo/__tests__/fixtures/adminMocks";
 import { join } from "node:path";
-import { cargaDeDesbloqueo, confirmacionValida, elegirObjetivo, formatearFilaFreno, fraseDeConfirmacion, mismaHuella, resumirFreno } from "./frenoAdmin";
+import { cargaDeDesbloqueo, COLECCION_FRENO, confirmacionValida, desbloquearEnTransaccion, elegirObjetivo, formatearFilaFreno, fraseDeConfirmacion, mismaHuella, resumirFreno, type DbTransaccional } from "./frenoAdmin";
 
 const H = 3_600_000;
 const T = Date.UTC(2026, 11, 25, 12, 0, 0);
@@ -63,15 +64,52 @@ describe("qué se escribe", () => {
 });
 describe("el script: solo lista por defecto y no escribe sin confirmación (se vigila leyendo el código)", () => {
   const src = readFileSync(join(__dirname, "../../../scripts/desbloquear-freno-pdf.ts"), "utf8");
-  it("la escritura (`.update(`) es la ÚNICA y va después de la confirmación y de la relectura", () => {
-    expect(src.match(/\.update\(/g)).toHaveLength(1);
-    const i = src.indexOf(".update(");
-    for (const antes of ["confirmacionValida(", "mismaHuella(", "isTTY", "simular"]) expect(src.indexOf(antes), antes).toBeGreaterThan(-1);
+  const lib = readFileSync(join(__dirname, "frenoAdmin.ts"), "utf8");
+  it("1a-1c-3a: el script NO escribe por su cuenta: la ÚNICA escritura vive en frenoAdmin.ts, dentro de una transacción (`tx.update(`), y el script la llama tras confirmar", () => {
+    expect(src).not.toMatch(/\.update\(|\.set\(|\.create\(|\.delete\(|recursiveDelete|batch\(/);
+    expect(lib.match(/\.update\(/g)).toHaveLength(1);
+    expect(lib).toMatch(/tx\.update\(ref, cargaDeDesbloqueo\(ahoraMs\)\)/);
+    expect(lib).toMatch(/db\.runTransaction\(/);
+    expect(lib.indexOf("tx.get(ref)")).toBeLessThan(lib.indexOf("tx.update("));
+    expect(lib.indexOf("mismaHuella(golpesListados")).toBeLessThan(lib.indexOf("tx.update("));
+    const i = src.indexOf("desbloquearEnTransaccion(adminDb");
+    for (const antes of ["confirmacionValida(", "isTTY", "simular"]) expect(src.indexOf(antes), antes).toBeGreaterThan(-1);
     expect(src.indexOf("confirmacionValida(")).toBeLessThan(i);
-    expect(src.indexOf("mismaHuella(")).toBeLessThan(i);
+    expect(src.match(/desbloquearEnTransaccion\(/g)).toHaveLength(1);
   });
   it("no borra documentos ni imprime ids completos", () => {
     expect(src).not.toMatch(/\.delete\(|recursiveDelete/);
     expect(src).not.toMatch(/console\.log\([^)]*\b(plan\.id|d\.id|\.id)\b[^)]*\)/);
+  });
+});
+
+describe("D: el desbloqueo es UNA transacción con la huella dentro (Firestore simulado todo-o-nada)", () => {
+  const FRENO = `${COLECCION_FRENO}/u1`;
+  const listados = [1000, 2000, 3000];
+  it("el documento sigue igual → escribe { golpes: [], desbloqueadoEnMs } y no borra el documento", async () => {
+    const db = createMockAdminDb(); db.reset({ [FRENO]: { golpes: listados, otro: "x" } }); db.atomico(true);
+    expect(await desbloquearEnTransaccion(db as never, "u1", listados, T)).toBe("desbloqueado");
+    expect((db.snapshot() as Record<string, unknown>)[FRENO]).toMatchObject({ golpes: [], desbloqueadoEnMs: T, otro: "x" });
+  });
+  it("un golpe nuevo llegó ENTRE el listado y la escritura → no escribe nada", async () => {
+    const db = createMockAdminDb(); db.reset({ [FRENO]: { golpes: [...listados, 4000] } }); db.atomico(true);
+    expect(await desbloquearEnTransaccion(db as never, "u1", listados, T)).toBe("cambio_o_ausente");
+    expect((db.snapshot() as Record<string, unknown>)[FRENO]).toEqual({ golpes: [...listados, 4000] });
+  });
+  it("el documento desapareció → no escribe ni lo crea", async () => {
+    const db = createMockAdminDb(); db.reset({}); db.atomico(true);
+    expect(await desbloquearEnTransaccion(db as never, "u1", listados, T)).toBe("cambio_o_ausente");
+    expect((db.snapshot() as Record<string, unknown>)[FRENO]).toBeUndefined();
+  });
+  it("lee y compara DENTRO de la transacción: un cambio concurrente hecho antes de que corra el callback se ve", async () => {
+    const db = createMockAdminDb(); db.reset({ [FRENO]: { golpes: listados } }); db.atomico(true);
+    const orig = db.runTransaction.bind(db) as DbTransaccional["runTransaction"];
+    const envuelto = { collection: db.collection.bind(db), runTransaction: (f: never) => { db.seed(FRENO, { golpes: [...listados, 5000] }); return orig(f); } } as never;
+    expect(await desbloquearEnTransaccion(envuelto, "u1", listados, T)).toBe("cambio_o_ausente");
+  });
+  it("una transacción que falla no deja nada a medias", async () => {
+    const db = createMockAdminDb(); db.reset({ [FRENO]: { golpes: listados } }); db.atomico(true); db.failUpdateOn(FRENO);
+    await expect(desbloquearEnTransaccion(db as never, "u1", listados, T)).rejects.toThrow();
+    expect((db.snapshot() as Record<string, unknown>)[FRENO]).toEqual({ golpes: listados });
   });
 });

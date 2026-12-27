@@ -8,14 +8,14 @@
  *   npx tsx scripts/desbloquear-freno-pdf.ts --desbloquear=2       elige la fila 2 de la lista (o `--uid={uid}` con el id completo) y PIDE ESCRIBIR la frase exacta
  *   --simular     con --desbloquear/--uid: muestra qué escribiría, sin escribir ni pedir confirmación
  *
- * Escribe SOLO `{ golpes: [], desbloqueadoEnMs }` en ESE documento (no lo borra). Relee el documento antes de escribir y aborta si cambió desde que se listó. Sin frase exacta, no hace nada.
+ * Escribe SOLO `{ golpes: [], desbloqueadoEnMs }` en ESE documento (no lo borra). Relee el documento y escribe en UNA transacción: aborta (sin escribir) si cambió desde que se listó. Sin frase exacta, no hace nada.
  */
 import * as dotenv from "dotenv";
 import * as path from "path";
 import * as readline from "readline";
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
-import { cargaDeDesbloqueo, COLECCION_FRENO, confirmacionValida, elegirObjetivo, formatearFilaFreno, mismaHuella, resumirFreno, type FrenoLeido } from "../lib/moddulo/documentos/frenoAdmin";
+import { COLECCION_FRENO, confirmacionValida, desbloquearEnTransaccion, elegirObjetivo, formatearFilaFreno, resumirFreno, type FrenoLeido } from "../lib/moddulo/documentos/frenoAdmin";
 
 const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const tieneFlag = (n: string) => process.argv.includes(`--${n}`);
@@ -65,14 +65,13 @@ async function main(): Promise<void> {
     console.log("La frase no coincide. No se escribió nada.");
     await salir(1);
   }
-  const ref = adminDb.collection(COLECCION_FRENO).doc(plan.id);
+  // UNA transacción: relee, compara la huella con lo que se listó y solo entonces escribe (nada se pisa entre la lectura y la escritura).
   const antes = docs.find((d) => d.id === plan.id);
-  const ahoraDoc = await ref.get();
-  if (!ahoraDoc.exists || !mismaHuella(antes?.golpes, (ahoraDoc.data() as { golpes?: unknown }).golpes)) {
+  const r = await desbloquearEnTransaccion(adminDb as never, plan.id, antes?.golpes, Date.now());
+  if (r !== "desbloqueado") {
     console.log("El documento cambió desde que se listó (o ya no existe). No se escribió nada: vuelve a listar.");
     await salir(1);
   }
-  await ref.update(cargaDeDesbloqueo(Date.now()));
   console.log(`Listo: id=${plan.idEnmascarado} desbloqueada.`);
   await salir(0);
 }

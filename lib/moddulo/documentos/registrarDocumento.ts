@@ -125,11 +125,16 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
     return { status: 200, body: { duplicado: true, docId, ...(estado ? { estado } : {}), texto: "Este documento ya está en el proyecto." } };
   };
 
-  /** La respuesta de una subida ya rechazada: 422 con su texto; el freno por persona (`pdf_pausado`) contesta 429 con `Retry-After`, como la primera vez. */
+  /**
+   * La respuesta de una subida ya rechazada: 422 con su texto. El freno por persona (`pdf_pausado`) contesta 429 con `Retry-After` MIENTRAS el bloqueo siga (segundos reales, hacia arriba,
+   * mínimo 1); cuando el bloqueo ya terminó, repetir 429 no serviría (la subida quedó rechazada para siempre): 410 `pdf_pausa_terminada` («sube el archivo otra vez»). Un solo sitio para el
+   * atajo de «ya rechazada» y para el reclamo T1 (`reclamo.razon`).
+   */
   const respuestaDeRechazoGuardado = async (m: string): Promise<Respuesta> => {
     if (m !== "pdf_pausado") return cuerpoRechazo(m, 422);
     const f = estadoFreno(await leerMarcasFreno(d.db, p.uid), ahora());
-    const seg = f.bloqueado ? segundosParaReintentar(f.liberaEnMs) : 1;
+    if (!f.bloqueado) return cuerpoRechazo("pdf_pausa_terminada", 410);
+    const seg = segundosParaReintentar(f.liberaEnMs);
     return cuerpoRechazo("pdf_pausado", 429, { reintentarEnSegundos: seg }, { "Retry-After": String(seg) });
   };
 
@@ -219,8 +224,9 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
           sinProcesar("perdio_carrera_consumida");
           return duplicado(reclamo.docId);
         }
-        sinProcesar(motivoParaLog(reclamo.razon));
-        return await respuestaDeRechazoGuardado(reclamo.razon);
+        const rechazoGuardado = await respuestaDeRechazoGuardado(reclamo.razon);
+        sinProcesar(rechazoGuardado.status === 410 ? "pdf_pausa_terminada" : motivoParaLog(reclamo.razon));
+        return rechazoGuardado;
       }
       await punto("reclamada");
 
