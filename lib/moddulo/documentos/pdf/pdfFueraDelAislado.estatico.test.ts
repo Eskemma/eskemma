@@ -61,11 +61,9 @@ describe("(c) un solo semáforo y sin bloqueo mutuo", () => {
   it("`crearSemaforo(` solo se llama en semaforo.ts (el singleton `semaforoDeInstancia` es UNO)", () => {
     expect(conTexto(/\bcrearSemaforo\(/)).toEqual(["lib/moddulo/documentos/semaforo.ts"]);
   });
-  it("solo ingesta, registrar, la lectura de mensajes del chat y (TEMPORAL) el diagnóstico de vistas previas usan `semaforoDeInstancia`", () => {
+  it("solo ingesta, registrar y la lectura de mensajes del chat usan `semaforoDeInstancia`", () => {
     expect(conTexto(/\bsemaforoDeInstancia\b/)).toEqual([
       "lib/moddulo/documentos/ingerir.ts",
-      // TEMPORAL (vista-previa-diag): la ruta de diagnóstico de vistas previas mide el lector con el semáforo de instancia; se quita al eliminarla.
-      "lib/moddulo/documentos/pdf/diagnostico/diagnosticoVistaPrevia.ts",
       "lib/moddulo/documentos/pdf/lecturaCompartida.ts",
       "lib/moddulo/documentos/registrarDocumento.ts",
       "lib/moddulo/documentos/semaforo.ts",

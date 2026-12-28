@@ -10,9 +10,7 @@ import path from "node:path";
 
 const DIR_API = path.join(process.cwd(), "app", "api");
 const NOMBRE_DE_PRUEBA = /^(test|debug|dev|diag|diagnostico|sandbox|health|ping|echo)([-_].*)?$/i;
-// `diagnostico-vista-previa`: RUTA TEMPORAL (vista-previa-diag) que responde 404 salvo con VERCEL_ENV === "preview"; se elimina en el corte que registre las mediciones (CLAUDE.md).
-// Su compuerta y su carácter temporal los fija `lib/moddulo/documentos/pdf/diagnostico/diagnosticoVistaPrevia.test.ts`.
-const LISTA_BLANCA: string[] = ["diagnostico-vista-previa"];
+const LISTA_BLANCA: string[] = [];
 
 export function segmentosDeRutaDePrueba(dir: string, base: string = dir): string[] {
   const salida: string[] = [];
