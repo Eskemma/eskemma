@@ -50,6 +50,8 @@ export async function GET(
       limite,
       ...(cursorCrudo !== undefined ? { cursor: cursorCrudo } : {}),
       conDeriva: q.get("deriva") === "1",
+      // h-v120: solo para rotular las filas PROPIAS de quien pregunta (sale de SU sesión, ya saneado); no viaja a nadie más.
+      ...(session.userName ? { nombreQuienMira: session.userName } : {}),
     });
     const sinCache = { headers: { "Cache-Control": "no-store" } };
     if (r.tipo === "no_encontrado") return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 });

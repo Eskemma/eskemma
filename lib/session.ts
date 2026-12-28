@@ -2,6 +2,7 @@
 
 import { adminAuth, adminDb } from "./firebase-admin";
 import { SESSION_CONFIG } from "./session-config";
+import { sanearNombreVisible } from "./usuario/nombreVisible";
 import type {
   SessionPayload,
   CreateSessionResult,
@@ -53,6 +54,8 @@ export async function getSession(cookieValue: string): Promise<GetSessionResult>
     const userDoc = await adminDb.collection("users").doc(decoded.uid).get();
     const userData = userDoc.data();
 
+    // h-v120: el nombre sale del MISMO documento ya leído (0 lecturas extra), saneado; la clave se omite si no hay.
+    const userName = sanearNombreVisible(userData?.userName);
     const session: SessionPayload = {
       uid: decoded.uid,
       email: decoded.email ?? "",
@@ -60,6 +63,7 @@ export async function getSession(cookieValue: string): Promise<GetSessionResult>
       role: (userData?.role as UserRole) ?? "visitor",
       subscriptionPlan: (userData?.subscriptionPlan as SubscriptionPlan) ?? null,
       subscriptionStatus: (userData?.subscriptionStatus as SubscriptionStatus) ?? null,
+      ...(userName ? { userName } : {}),
       iat: decoded.iat,
       exp: decoded.exp,
     };

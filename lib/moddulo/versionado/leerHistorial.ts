@@ -37,7 +37,8 @@ import {
 import { enAIso } from "./artefactosF2";
 import { detectarDeriva } from "./derivaVivo";
 import { puedeVerDetalleHistorial, puedeVerPanelHistorial, puedeVolverAVersion } from "./visibilidadHistorial";
-import { TEXTO_AVISO, detalleEnTexto, etiquetaArtefacto, textoQuien, tituloAccion } from "./textosHistorial";
+import { sanearNombreVisible } from "@/lib/usuario/nombreVisible";
+import { TEXTO_AVISO, detalleEnTexto, etiquetaArtefacto, textoQuien, textoQuienSoy, tituloAccion } from "./textosHistorial";
 import { leerRechazosOrigenF2 } from "./origenVersionesF2";
 import { decidirPreviaF2, detalleF2, quienF2, tituloF2, versionDeFilaF2 } from "./textosHistorialF2";
 import type { CollaboratorRole } from "@/types/moddulo.types";
@@ -74,6 +75,8 @@ export interface OpcionesLectura {
   cursor?: number;
   /** F3: leer los resultados vivos para comprobar la deriva (cuesta N lecturas). F1 y F2 la comprueban siempre (gratis). */
   conDeriva?: boolean;
+  /** h-v120: nombre de usuario de QUIEN MIRA (de su sesión; se vuelve a sanear aquí). Solo se usa en las filas cuyo autor es quien mira; nunca se registra. */
+  nombreQuienMira?: string;
 }
 
 function esErrorDeIndice(err: unknown): boolean {
@@ -110,6 +113,7 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
   const rol = yo.role as CollaboratorRole;
   if (!puedeVerPanelHistorial(rol)) return { tipo: "sin_permiso" };
   const verDetalle = puedeVerDetalleHistorial(rol);
+  const nombreQuienMira = sanearNombreVisible(o.nombreQuienMira);
 
   const phases = proyecto.phases as Doc | undefined;
   const punteroN = punteroValido((phases?.[fase] as Doc | undefined)?.revision);
@@ -184,9 +188,13 @@ export async function leerHistorialFase(db: Firestore, o: OpcionesLectura): Prom
     // 2c-1: la Fase 2 tiene textos propios; F1 y F3 usan los de siempre.
     const esF2 = fase === "exploracion";
     const nombreColaborador = colaboradores.find((x) => x.uid === por)?.displayName;
-    const quien = esF2
-      ? quienF2({ por, uidQueMira: uid, nombreColaborador, verDetalle })
-      : textoQuien({ por, nombreColaborador, verDetalle });
+    // h-v120: la fila de quien mira lleva SU nombre de usuario (de su sesión), en las tres fases; el de otra persona no cambia.
+    const quien =
+      por !== null && por === uid
+        ? textoQuienSoy(nombreQuienMira)
+        : esF2
+          ? quienF2({ por, nombreColaborador, verDetalle })
+          : textoQuien({ por, nombreColaborador, verDetalle });
 
     const motivo = typeof data.motivo === "string" && data.motivo.length > 0 ? data.motivo : null;
     const derivaAntes = Array.isArray(data.artefactosConDeriva) && data.artefactosConDeriva.length > 0;

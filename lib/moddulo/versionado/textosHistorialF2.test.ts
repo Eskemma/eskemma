@@ -18,7 +18,7 @@ import { versionDeIdF2 } from "./textosVolverF2";
 
 const art = (nombre: string, versionId: string | null): ArtefactoDeFila => ({ nombre, etiqueta: "x", versionId, vigente: false, recuperable: "completo" });
 const fila = (o: Partial<FilaHistorial> = {}): FilaHistorial => ({
-  revisionN: 3, eventoId: "e", en: null, quien: "Tú", tipo: "ajuste_manual", titulo: "t", detalleTexto: null, motivo: null,
+  revisionN: 3, eventoId: "e", en: null, quien: "Cuenta sin nombre de usuario", tipo: "ajuste_manual", titulo: "t", detalleTexto: null, motivo: null,
   artefactos: [art("f2M1", "f2M1__000003")], esVigente: false, derivaAntes: false, posteriorALaLectura: false, recuperable: "completo", ...o,
 });
 
@@ -40,11 +40,9 @@ describe("títulos", () => {
 });
 
 describe("autoría", () => {
-  const base = { uidQueMira: "yo", verDetalle: true };
-  it("sin autor, quien mira, con nombre, sin nombre y sin permiso", () => {
+  const base = { verDetalle: true };
+  it("sin autor, con nombre, sin nombre y sin permiso (la fila de quien mira la resuelve textoQuienSoy: ver nombreQuienMira.test.ts)", () => {
     expect(quienF2({ ...base, por: null })).toBe("Sin autoría registrada");
-    expect(quienF2({ ...base, por: "yo", nombreColaborador: "Raúl" })).toBe("Tú");
-    expect(quienF2({ ...base, por: "yo", verDetalle: false })).toBe("Tú");
     expect(quienF2({ ...base, por: "otro", nombreColaborador: " Ana " })).toBe("Ana");
     for (const nombreColaborador of [undefined, "", "   ", 7]) {
       expect(quienF2({ ...base, por: "otro", nombreColaborador })).toBe("Autor sin nombre registrado");

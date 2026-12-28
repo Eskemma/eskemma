@@ -172,7 +172,7 @@ describe("«Sin autoría registrada», nombres y roles", () => {
     const uid = { owner: "u1", "co-consultant": "u2", analyst: "u3", client: "u4" }[rol];
     db.seed(`${P}/eventos/e1`, evento("exploracion", 1, { detalle: { borradorDescartado: true, motoresAprobadosDescartados: ["M2"] } }));
     const r = await ok({ uid });
-    expect(r.filas[0].quien).toBe(rol === "owner" ? "Tú" : "Raúl");
+    expect(r.filas[0].quien).toBe(rol === "owner" ? "Cuenta sin nombre de usuario" : "Raúl");
     expect(r.filas[0].detalleTexto).toBe("Se descartaron el borrador de los motores y 1 motor aprobado. No se guardó copia de esos motores.");
   });
 
@@ -485,7 +485,7 @@ describe("integración con el registrador REAL (la forma de lo que escribe produ
     const r = await ok();
     expect(r.totalCambios).toBe(2);
     expect(r.filas.map((f) => f.titulo)).toEqual(["Análisis reabierto para revisarlo", "Análisis aprobado"]);
-    expect(r.filas.map((f) => f.quien)).toEqual(["Ana", "Tú"]);
+    expect(r.filas.map((f) => f.quien)).toEqual(["Ana", "Cuenta sin nombre de usuario"]);
     expect(r.filas[0]).toMatchObject({ esVigente: true, recuperable: "completo" });
     expect(r.filas.every((f) => f.en !== null)).toBe(true);
     expect(r.vigente?.artefactos[0]).toMatchObject({ nombre: "f2M1", derivaDetectada: false });

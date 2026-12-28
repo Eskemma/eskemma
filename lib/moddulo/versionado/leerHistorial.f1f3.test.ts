@@ -31,13 +31,13 @@ const EVENTOS: Ev[] = [
 ];
 
 const ESPERADO = [
-  { titulo: "Hizo un cambio", quien: "Raúl", detalleTexto: null },
+  { titulo: "Hizo un cambio", quien: "Cuenta sin nombre de usuario", detalleTexto: null },
   { titulo: "Recibió un resultado de investigación", quien: "Alguien del equipo", detalleTexto: "Se descartó el borrador de los motores. Se guardó una copia de los motores en el historial." },
   { titulo: "Hizo un ajuste", quien: "Sin autoría registrada", detalleTexto: null },
-  { titulo: "Cerró la fase", quien: "Raúl", detalleTexto: "El reporte guardado de la fase se reemplazó." },
+  { titulo: "Cerró la fase", quien: "Cuenta sin nombre de usuario", detalleTexto: "El reporte guardado de la fase se reemplazó." },
   { titulo: "Volvió a una versión anterior", quien: "Alguien del equipo", detalleTexto: "El resultado estaba aprobado. Se reinició 1 tarea de investigación." },
   { titulo: "Retiró la aprobación de un resultado de investigación", quien: "Ana", detalleTexto: null },
-  { titulo: "Aprobó un resultado de investigación", quien: "Raúl", detalleTexto: null },
+  { titulo: "Aprobó un resultado de investigación", quien: "Cuenta sin nombre de usuario", detalleTexto: null },
 ];
 
 describe.each(["proposito", "investigacion"] as const)("F1 y F3 sin cambios (%s)", (fase) => {

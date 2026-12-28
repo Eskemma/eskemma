@@ -13,6 +13,8 @@ export interface SessionPayload {
   subscriptionPlan: SubscriptionPlan;
   subscriptionStatus: SubscriptionStatus;
   emailVerified: boolean;
+  /** Nombre de usuario SANEADO (`lib/usuario/nombreVisible.ts`), solo para mostrárselo a su dueño. Ausente si no tiene o quedó vacío. Nunca se registra ni se usa como identificador. */
+  userName?: string;
   iat: number; // issued at  (Unix timestamp en segundos)
   exp: number; // expires at (Unix timestamp en segundos)
 }

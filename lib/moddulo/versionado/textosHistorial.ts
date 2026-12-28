@@ -123,6 +123,17 @@ export const TEXTO_AVISO: Record<string, string> = {
  *     → «Alguien del equipo» (hay autor, pero no se puede decir quién).
  *   · si no, el nombre del colaborador.
  */
+/** h-v120: texto neutro para quien mira su PROPIA fila cuando su cuenta no tiene nombre de usuario. Sin nombre inventado (nada del correo) y sin «Tú». */
+export const TEXTO_CUENTA_SIN_NOMBRE = "Cuenta sin nombre de usuario";
+
+/**
+ * h-v120: la fila es de quien mira (su `uid` es el autor). Se muestra SU nombre de usuario de la sesión (YA saneado por quien llama: este módulo es importable desde el cliente y solo importa tipos), en F1, F2 y F3, tenga o no el rol permiso
+ * para ver nombres ajenos; sin nombre → `TEXTO_CUENTA_SIN_NOMBRE`. Nunca «Tú», nunca el prefijo del correo.
+ */
+export function textoQuienSoy(nombreSaneado: string | undefined): string {
+  return nombreSaneado ? nombreSaneado : TEXTO_CUENTA_SIN_NOMBRE;
+}
+
 export function textoQuien(a: { por: string | null; nombreColaborador?: unknown; verDetalle: boolean }): string {
   if (a.por === null) return TEXTO_SIN_AUTORIA;
   if (!a.verDetalle) return TEXTO_ALGUIEN_DEL_EQUIPO;

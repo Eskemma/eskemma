@@ -7,12 +7,11 @@ import { marcasDeFila, type MarcaFila } from "./estadoPanelHistorial";
 import { TEXTO_SIN_AUTORIA, detalleEnTexto } from "./textosHistorial";
 import { versionDeIdF2 } from "./textosVolverF2";
 
-export const TEXTO_TU = "Tú";
 export const TEXTO_AUTOR_SIN_NOMBRE = "Autor sin nombre registrado";
 export const TEXTO_NOMBRE_NO_VISIBLE = "Nombre no visible";
 export const TEXTO_TITULO_RESPALDO_F2 = "Cambio en el análisis";
 
-/** `motivo` del evento → título. Nominales, para que se lean bien junto a «Tú». */
+/** `motivo` del evento → título. Nominales, para que se lean bien junto al nombre de quien lo hizo. */
 export const TITULO_F2: Record<string, string> = {
   aprobacion: "Análisis aprobado",
   reapertura: "Análisis reabierto para revisarlo",
@@ -34,10 +33,9 @@ export function tituloF2(e: { tipo?: unknown; motivo?: unknown }): string {
   return TEXTO_TITULO_RESPALDO_F2;
 }
 
-/** Quién: sin autor → «Sin autoría registrada»; quien mira → «Tú»; sin permiso o sin nombre se dice, no se inventa. */
-export function quienF2(a: { por: string | null; uidQueMira: string; nombreColaborador?: unknown; verDetalle: boolean }): string {
+/** Quién (de OTRA persona): sin autor → «Sin autoría registrada»; sin permiso o sin nombre se dice, no se inventa. La fila de quien mira la resuelve `textoQuienSoy` (h-v120: su nombre de usuario, nunca «Tú»). */
+export function quienF2(a: { por: string | null; nombreColaborador?: unknown; verDetalle: boolean }): string {
   if (a.por === null) return TEXTO_SIN_AUTORIA;
-  if (a.por === a.uidQueMira) return TEXTO_TU;
   if (!a.verDetalle) return TEXTO_NOMBRE_NO_VISIBLE;
   const nombre = typeof a.nombreColaborador === "string" ? a.nombreColaborador.trim() : "";
   return nombre.length > 0 ? nombre : TEXTO_AUTOR_SIN_NOMBRE;
