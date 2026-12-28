@@ -1,6 +1,7 @@
 // app/moddulo/components/ModduloChat.tsx
 "use client";
 
+import { restaurarSiVacio } from "@/lib/moddulo/restaurarTrasRechazo";
 import { useState, useRef, useEffect } from "react";
 import { PaperClipIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import ReactMarkdown from "react-markdown";
@@ -120,6 +121,9 @@ export default function ModduloChat({
     setAvisosArchivos([]);
 
     let attachments: ChatAttachment[] = [];
+    // H-V181: los File originales se conservan en memoria para devolverlos si el servidor rechaza el envío (él borra lo subido,
+    // así que se vuelven a subir al reenviar; nunca se reutilizan las rutas de Storage).
+    const archivosEnviados = hasFiles && user ? pendingFiles : [];
 
     if (hasFiles && user) {
       setIsUploading(true);
@@ -178,6 +182,7 @@ export default function ModduloChat({
         if (cuerpo && typeof cuerpo.mensaje === "string") {
           setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: cuerpo.mensaje, timestamp: new Date().toISOString() }]);
           setInput((actual) => (actual === "" ? textoEnviado : actual));
+          setPendingFiles((actual) => restaurarSiVacio(actual, archivosEnviados));
           return;
         }
         throw new Error("Error en la respuesta del servidor");
