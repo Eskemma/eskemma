@@ -60,11 +60,11 @@ describe("borrarAdjuntosRechazados", () => {
 
 describe("leerAdjuntosDelChat", () => {
   it("un adjunto sin storagePath no rompe la revisión de tamaño (se omite) y devuelve el rechazo real", async () => {
-    const r = await leerAdjuntosDelChat([adj("a"), adj("b"), adj("c"), adj("d")]);
+    const r = await leerAdjuntosDelChat([adj("a"), adj("b"), adj("c"), adj("d")], { uid: "u" });
     expect(r).toMatchObject({ ok: false, codigo: "adjuntos_demasiados" });
   });
   it("sin storagePath la revisión de tamaño no lanza y la lectura sigue (el guard de la ruta ya los rechaza antes)", async () => {
-    const r = await leerAdjuntosDelChat([adj("a")]);
+    const r = await leerAdjuntosDelChat([adj("a")], { uid: "u" });
     expect(r.ok).toBe(true);
   });
 });

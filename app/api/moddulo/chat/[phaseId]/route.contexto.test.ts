@@ -107,8 +107,8 @@ describe("tope de longitud del mensaje (antes: sin tope → ahora: 400 y no se l
     await res.text();
     expect(mockCreate).toHaveBeenCalledTimes(1);
   });
-  it("maxDuration declarado (120 s)", () => {
-    expect(maxDuration).toBe(120);
+  it("maxDuration declarado (180 s desde 1a-1c-3b; era 120)", () => {
+    expect(maxDuration).toBe(180);
   });
 });
 

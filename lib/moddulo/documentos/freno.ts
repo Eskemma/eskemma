@@ -53,3 +53,24 @@ export async function leerMarcasFreno(db: { collection: (n: string) => { doc: (i
   const g = s.exists ? (s.data() as { golpes?: unknown } | undefined)?.golpes : undefined;
   return Array.isArray(g) ? g.filter((m): m is number => typeof m === "number" && Number.isFinite(m)) : [];
 }
+
+/** Lo mínimo de Firestore para anotar golpes (transacción con lectura y escritura del documento de la persona). */
+export interface DbParaGolpe {
+  collection: (n: string) => { doc: (id: string) => unknown };
+  runTransaction: <T>(f: (tx: { get: (r: never) => Promise<{ exists: boolean; data: () => unknown }>; set: (r: never, d: object) => unknown }) => Promise<T>) => Promise<T>;
+}
+/**
+ * 1a-1c-3b: anota `n` golpes del chat en `documentosFreno/{uid}` con la MISMA regla de `registrar` (`conGolpe`: se conservan las últimas `FRENO_PDF_GOLPES`, el campo de auditoría del
+ * desbloqueo manual no se toca), en UNA transacción (una lectura y una escritura). Devuelve las marcas que quedaron.
+ */
+export async function anotarGolpesFreno(db: DbParaGolpe, uid: string, ahoraMs: number, n = 1): Promise<number[]> {
+  const ref = db.collection(COLECCION_FRENO).doc(uid) as never;
+  return db.runTransaction(async (tx) => {
+    const s = await tx.get(ref);
+    const previo = (s.exists ? (s.data() as Partial<DocFreno>) : {}) ?? {};
+    let marcas: number[] = Array.isArray(previo.golpes) ? (previo.golpes as number[]) : [];
+    for (let i = 0; i < n; i++) marcas = conGolpe(marcas, ahoraMs);
+    tx.set(ref, { ...previo, golpes: marcas });
+    return marcas;
+  });
+}

@@ -7,7 +7,7 @@
 //   4) solo entonces la visión (imágenes y PDF sin texto), y los topes de texto se revisan otra vez con su resultado.
 // Cualquier rechazo ocurre ANTES de la llamada al modelo del chat y, salvo las visiones del paso 4, antes de todo gasto.
 
-import { adminStorage } from "@/lib/firebase-admin";
+import { adminDb, adminStorage } from "@/lib/firebase-admin";
 import { completarConVision, isExtractionError, prepararAdjunto, type AdjuntoPreparado } from "@/lib/moddulo/attachments";
 import {
   CODIGO_ADJUNTOS_DEMASIADOS,
@@ -24,11 +24,19 @@ import {
   reservaDeVision,
   CODIGO_ADJUNTOS_TEXTO,
 } from "@/lib/moddulo/adjuntosChat";
+import { leerPdfsDeMensaje, type DepsLecturaMensaje } from "@/lib/moddulo/documentos/pdf/lecturaCompartida";
 import type { ChatAttachment } from "@/types/moddulo.types";
 
 export type ResultadoAdjuntosChat =
   | { ok: true; content: string; failedFiles: string[]; perFileTexts: string[] }
-  | { ok: false; status: 400; codigo: string; mensaje: string };
+  | { ok: false; status: 400 | 429 | 503; codigo: string; mensaje: string; headers?: Record<string, string> };
+
+/** Quién lee (el freno es por persona) y en qué fase; `deps` solo para pruebas. */
+export interface ContextoLecturaChat {
+  uid: string;
+  fase?: string;
+  deps?: Partial<DepsLecturaMensaje>;
+}
 
 const ERROR_ARCHIVO = "[Error procesando archivo]";
 
@@ -61,7 +69,7 @@ async function rechazoPorTamano(attachments: ChatAttachment[]): Promise<Resultad
   return null;
 }
 
-export async function leerAdjuntosDelChat(attachments: ChatAttachment[]): Promise<ResultadoAdjuntosChat> {
+export async function leerAdjuntosDelChat(attachments: ChatAttachment[], ctx: ContextoLecturaChat): Promise<ResultadoAdjuntosChat> {
   const porNumero = rechazoPorNumero(attachments);
   if (porNumero) return porNumero;
   const porTamano = await rechazoPorTamano(attachments);
@@ -69,6 +77,23 @@ export async function leerAdjuntosDelChat(attachments: ChatAttachment[]): Promis
 
   const preparados = await Promise.allSettled(attachments.map(prepararAdjunto));
   const listos: (AdjuntoPreparado | null)[] = preparados.map((r) => (r.status === "fulfilled" ? r.value : null));
+
+  // PDF (1a-1c-3b): se leen TODOS juntos por el lector aislado y el semáforo compartido (una sola toma por mensaje, en serie, con presupuesto y freno por persona). Un rechazo
+  // (pesado, protegido, dañado, ocupado, pausado…) ocurre ANTES de la visión y del modelo del chat: no se gasta autorización ni se escribe nada en el historial.
+  const idxPdf = listos.flatMap((p, i) => (p?.tipo === "pdf" ? [i] : []));
+  if (idxPdf.length > 0) {
+    const lecturas = await leerPdfsDeMensaje(
+      idxPdf.map((i) => ({ nombre: attachments[i].nombre, buffer: (listos[i] as Extract<AdjuntoPreparado, { tipo: "pdf" }>).buffer })),
+      { uid: ctx.uid, db: adminDb as never, fase: ctx.fase, ...ctx.deps }
+    );
+    for (let k = 0; k < idxPdf.length; k++) {
+      const l = lecturas[k];
+      const i = idxPdf[k];
+      const pdf = listos[i] as Extract<AdjuntoPreparado, { tipo: "pdf" }>;
+      if (l.tipo === "rechazo") return { ok: false, status: l.status, codigo: l.codigo, mensaje: l.mensaje, ...(l.headers ? { headers: l.headers } : {}) };
+      listos[i] = l.tipo === "texto" ? { tipo: "texto", texto: `[Archivo: ${pdf.nombre}]\n${l.texto}` } : { tipo: "vision", nombre: pdf.nombre, mimeType: pdf.mimeType, buffer: pdf.buffer, paginas: l.paginas };
+    }
+  }
 
   for (let i = 0; i < listos.length; i++) {
     const p = listos[i];
@@ -101,6 +126,7 @@ export async function leerAdjuntosDelChat(attachments: ChatAttachment[]): Promis
     listos.map(async (p) => {
       if (p === null) return ERROR_ARCHIVO;
       if (p.tipo === "texto") return p.texto;
+      if (p.tipo === "pdf") return ERROR_ARCHIVO; // inalcanzable: todo PDF ya se resolvió arriba (texto, escaneo o rechazo)
       try {
         return await completarConVision(p);
       } catch {

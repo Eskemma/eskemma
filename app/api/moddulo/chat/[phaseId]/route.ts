@@ -20,9 +20,10 @@ import { eventoErrorChat, lineaFalloModeloChat, textoFalloChat } from "@/lib/mod
 import { descripcionError } from "@/lib/moddulo/registroModelo";
 import { construirEntradasAdjuntosF2, entradasNuevasAdjuntosF2, type EntradaAdjuntoF2 } from "@/lib/moddulo/archivosAdjuntosF2";
 
-// H-V127: la respuesta más larga (4096 tokens a ~50 tok/s) tarda ≈ 80 s; 120 s deja margen y acota una llamada colgada a 2
-// minutos (el SDK espera hasta 10). Las demás rutas que llaman al modelo declaran 300 porque generan documentos enteros.
-export const maxDuration = 120;
+// H-V127: la respuesta más larga (4096 tokens a ~50 tok/s) tarda ≈ 80 s. 180 s (antes 120) acota una llamada colgada a 3 minutos (el SDK espera hasta 10) y deja sitio a la
+// lectura de PDF (1a-1c-3b), que puede usar hasta ~50 s ANTES del modelo: 20 s de espera del semáforo + 30 s de presupuesto de lectura. Las demás rutas que llaman al modelo
+// declaran 300 porque generan documentos enteros.
+export const maxDuration = 180;
 
 export async function POST(
   request: NextRequest,
@@ -166,10 +167,10 @@ export async function POST(
     // guard de grounding de lo que el modelo extrae (más abajo).
     let textoAdjuntos: string[] = [];
     if (attachments && attachments.length > 0) {
-      const lectura = await leerAdjuntosDelChat(attachments);
+      const lectura = await leerAdjuntosDelChat(attachments, { uid: session.uid, fase: phaseId });
       if (!lectura.ok) {
         await borrarAdjuntosRechazados(attachments);
-        return NextResponse.json({ error: lectura.codigo, mensaje: lectura.mensaje }, { status: lectura.status });
+        return NextResponse.json({ error: lectura.codigo, mensaje: lectura.mensaje }, { status: lectura.status, ...(lectura.headers ? { headers: lectura.headers } : {}) });
       }
       const { content: attachmentTexts, failedFiles, perFileTexts } = lectura;
       textoAdjuntos = perFileTexts;
@@ -521,10 +522,10 @@ async function handleXpctoExtraction(
   const encoder = new TextEncoder();
 
   try {
-    const lectura = await leerAdjuntosDelChat(attachments);
+    const lectura = await leerAdjuntosDelChat(attachments, { uid: userId, fase: "proposito" });
     if (!lectura.ok) {
       await borrarAdjuntosRechazados(attachments);
-      return NextResponse.json({ error: lectura.codigo, mensaje: lectura.mensaje }, { status: lectura.status });
+      return NextResponse.json({ error: lectura.codigo, mensaje: lectura.mensaje }, { status: lectura.status, ...(lectura.headers ? { headers: lectura.headers } : {}) });
     }
     const { content, failedFiles } = lectura;
 

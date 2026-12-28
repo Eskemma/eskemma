@@ -224,8 +224,11 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
           sinProcesar("perdio_carrera_consumida");
           return duplicado(reclamo.docId);
         }
+        // 1a-1c-3b (observación a de 3a): la etiqueta se fija ANTES de resolver la respuesta. Si leer el freno lanzara, la línea de registro saldría igual con
+        // `tipo=ninguno` y el motivo guardado (no `error`/`desconocido`); si el bloqueo ya terminó se corrige a `pdf_pausa_terminada`.
+        sinProcesar(motivoParaLog(reclamo.razon));
         const rechazoGuardado = await respuestaDeRechazoGuardado(reclamo.razon);
-        sinProcesar(rechazoGuardado.status === 410 ? "pdf_pausa_terminada" : motivoParaLog(reclamo.razon));
+        if (rechazoGuardado.status === 410) sinProcesar("pdf_pausa_terminada");
         return rechazoGuardado;
       }
       await punto("reclamada");

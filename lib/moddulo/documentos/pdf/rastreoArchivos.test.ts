@@ -18,13 +18,25 @@ const cubre = (llave: string, ruta: string) => new RegExp(`^${llave.replace(/[.+
 const rutaUrl = "/" + RUTA.replace(/^app\//, "").replace(/\/route\.ts$/, "").replace("[projectId]", "p1");
 
 describe("outputFileTracingIncludes del hijo de PDF", () => {
-  it("hay exactamente una entrada y su llave cubre la ruta `registrar` (y solo esa)", () => {
-    expect(entradas).toHaveLength(1);
-    expect(cubre(entradas[0][0], rutaUrl)).toBe(true);
-    expect(cubre(entradas[0][0], rutaUrl.replace("registrar", "solicitar-subida"))).toBe(false);
+  it("hay exactamente DOS entradas (registrar y, desde 1a-1c-3b, el chat) y la llave de registrar cubre su ruta y solo esa", () => {
+    expect(entradas).toHaveLength(2);
+    const llaveRegistrar = entradas.find(([k]) => k.includes("registrar"))![0];
+    expect(cubre(llaveRegistrar, rutaUrl)).toBe(true);
+    expect(cubre(llaveRegistrar, rutaUrl.replace("registrar", "solicitar-subida"))).toBe(false);
   });
-  it("la llave NO lleva corchetes (en un glob son una clase de caracteres y no coinciden con el texto «[projectId]»)", () => {
-    expect(entradas[0][0]).not.toMatch(/[\[\]]/);
+  it("1a-1c-3b: la llave del chat coincide con la ruta REAL del chat (con `*`, sin corchetes) y no cubre rutas ajenas; ambas rutas llevan la MISMA lista", () => {
+    const llaveChat = entradas.find(([k]) => k.includes("/chat/"))![0];
+    expect(llaveChat).toBe("/api/moddulo/chat/*");
+    expect(existsSync(join(RAIZ, "app/api/moddulo/chat/[phaseId]/route.ts"))).toBe(true);
+    expect(cubre(llaveChat, "/api/moddulo/chat/exploracion")).toBe(true);
+    expect(cubre(llaveChat, "/api/moddulo/chat/proposito")).toBe(true);
+    expect(cubre(llaveChat, "/api/moddulo/f2/generate-m1-express")).toBe(false);
+    expect(cubre(llaveChat, "/api/fontana/chat")).toBe(false);
+    expect(incluye[llaveChat]).toEqual(incluye[entradas.find(([k]) => k.includes("registrar"))![0]]);
+    expect(readFileSync(join(RAIZ, "app/api/moddulo/chat/[phaseId]/route.ts"), "utf8")).toMatch(/leerAdjuntosDelChat\(attachments, \{ uid:/);
+  });
+  it("las llaves NO llevan corchetes (en un glob son una clase de caracteres y no coinciden con el texto «[projectId]»)", () => {
+    for (const [k] of entradas) expect(k).not.toMatch(/[\[\]]/);
   });
   it("la ruta que lanza el hijo existe y de verdad importa la ingesta (si deja de hacerlo, esta lista sobra)", () => {
     const fuente = readFileSync(join(RAIZ, RUTA), "utf8");

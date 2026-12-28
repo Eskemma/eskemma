@@ -97,6 +97,26 @@ export const CODIGO_ADJUNTO_PAGINAS = "adjunto_demasiadas_paginas";
 export const CODIGO_ADJUNTO_ILEGIBLE = "adjunto_no_legible";
 export const CODIGO_ADJUNTOS_TEXTO = "adjuntos_texto_excedido";
 
+// ── PDF del chat por la lectura AISLADA (1a-1c-3b) ───────────────────────────────────────────────────────────────────────────────
+// Los textos «ocupado», «demasiados PDF pesados» y «problema de nuestra parte» los aprobó Raúl (26-12-27); los demás son PROVISIONALES. Ninguno afirma algo que el servidor no hizo: un rechazo
+// ocurre ANTES de llamar al modelo, no consume autorización y no escribe en el historial del chat.
+export const CODIGO_PDF_OCUPADO = "pdf_ocupado";
+export const CODIGO_PDF_DEMASIADOS_PESADOS = "pdf_demasiados_pesados";
+export const CODIGO_PDF_PROBLEMA_NUESTRO = "pdf_problema_nuestro";
+export const CODIGO_PDF_PROTEGIDO = "pdf_protegido";
+export const CODIGO_PDF_DANADO = "pdf_danado";
+export const CODIGO_PDF_PESADO = "pdf_excede_limites";
+export const CODIGO_PDF_TEXTO_LARGO = "pdf_texto_demasiado_largo";
+export const CODIGO_PDF_ESCANEO_LARGO = "pdf_escaneo_largo";
+export const textoPdfOcupado = () => "Estamos leyendo otros documentos en este momento y no alcanzamos a leer el tuyo. Vuelve a enviar tu mensaje en unos segundos.";
+export const textoPdfDemasiadosPesados = () => "Tu mensaje trae demasiados PDF pesados. Envíalos en mensajes separados.";
+export const textoPdfProblemaNuestro = () => "Hubo un problema de nuestra parte. Inténtalo en unos minutos.";
+export const textoPdfProtegido = (nombre: string) => `«${nombre}» está protegido con contraseña, así que no se puede leer. Quítale la contraseña y vuelve a adjuntarlo.`;
+export const textoPdfDanado = (nombre: string) => `«${nombre}» no es un PDF válido o está dañado. Guárdalo de nuevo como PDF y vuelve a adjuntarlo.`;
+export const textoPdfPesado = (nombre: string) => `«${nombre}» es demasiado pesado o complejo para leerlo con seguridad. Prueba a guardarlo de nuevo desde su programa original o adjunta una versión más ligera.`;
+export const textoPdfTextoLargo = (nombre: string) => `El texto de «${nombre}» es demasiado largo para leerlo. Divide el archivo en partes (por ejemplo, por capítulos) y adjunta una por mensaje.`;
+export const textoPdfEscaneoLargo = (nombre: string) => `«${nombre}» es un escaneo de más de ${LIMITES_ADJUNTOS.maxPaginasVision} páginas, así que no se puede leer. Divídelo en partes de hasta ${LIMITES_ADJUNTOS.maxPaginasVision} páginas.`;
+
 export const textoAdjuntosDemasiados = (n: number) =>
   `Puedes adjuntar hasta ${LIMITES_ADJUNTOS.maxArchivos} archivos por mensaje; este traía ${n}. No se leyó ni se envió nada al modelo.`;
 export const textoAdjuntoGrande = (nombre: string, bytes: number) =>

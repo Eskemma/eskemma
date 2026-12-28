@@ -214,54 +214,24 @@ export async function extractTextPerFile(attachment: ChatAttachment): Promise<st
 }
 
 // ── Extracción en DOS tiempos (chat de Moddulo, corte de adjuntos) ───────────────────────────────────────────────────────
-// 1) `prepararAdjunto`: todo lo que NO usa el modelo (descarga, texto de DOCX/TXT/CSV/XLSX, PDF con capa de texto, número de
-//    páginas de un PDF sin texto). Los archivos que necesitan visión (imágenes y PDF sin texto) se devuelven SIN analizar.
+// 1) `prepararAdjunto`: todo lo que NO usa el modelo (descarga, texto de DOCX/TXT/CSV/XLSX; el PDF solo se descarga, lo lee el lector aislado). Los archivos que necesitan visión (imágenes y PDF sin texto) se devuelven SIN analizar.
 // 2) `completarConVision`: la llamada de visión de esos archivos, que quien llama hace solo si los topes de texto y de páginas
 //    ya pasaron. `extractTextPerFile` no cambia (lo siguen usando las demás rutas, sin esos topes).
 
 export type AdjuntoPreparado =
   | { tipo: "texto"; texto: string }
+  /** PDF descargado y SIN leer: lo lee `leerPdfsDeMensaje` (lector aislado + semáforo, una sola toma por mensaje; 1a-1c-3b). Este módulo NO abre PDF en proceso. */
+  | { tipo: "pdf"; nombre: string; mimeType: string; buffer: Buffer }
   | { tipo: "vision"; nombre: string; mimeType: string; buffer: Buffer; paginas: number | null };
-
-/**
- * Texto y número de páginas de un PDF SIN modelo, con la API de pdf-parse v2 (la instalada: `PDFParse`). El texto es el de las
- * páginas, sin los marcadores «-- n of N --» que agrega `getText()` (un PDF escaneado de 20 páginas tendría ~280 caracteres solo de
- * marcadores). `null` si el PDF no se puede leer.
- */
-export async function leerPdfSinModelo(buffer: Buffer): Promise<{ texto: string; paginas: number } | null> {
-  // Cargar la librería y leer el PDF fallan por causas distintas: si no carga (empaquetado, worker, módulo nativo) TODO PDF sale
-  // como «ilegible»; por eso cada una deja su propia línea de registro, solo con la CLASE del error (nunca contenido ni nombres).
-  let PDFParse: typeof import("pdf-parse").PDFParse;
-  try {
-    ({ PDFParse } = await import("pdf-parse"));
-  } catch (e) {
-    console.error(`[adjuntos] pdf-parse no se pudo cargar clase=${(e as { name?: string } | null)?.name ?? "desconocida"}`);
-    return null;
-  }
-  try {
-    const parser = new PDFParse({ data: buffer });
-    try {
-      const r = await parser.getText();
-      return { texto: r.pages.map((p) => p.text).join("\n\n").trim(), paginas: r.total };
-    } finally {
-      await parser.destroy().catch(() => undefined);
-    }
-  } catch (e) {
-    console.warn(`[adjuntos] pdf ilegible clase=${(e as { name?: string } | null)?.name ?? "desconocida"}`);
-    return null;
-  }
-}
 
 export async function prepararAdjunto(attachment: ChatAttachment): Promise<AdjuntoPreparado> {
   const buffer = await descargarAdjunto(attachment);
   if (!buffer) return { tipo: "texto", texto: `[No se pudo acceder a ${attachment.nombre}]` };
   const mimeType = resolveEffectiveMime(attachment.tipo, attachment.nombre);
   if (mimeType === "application/pdf") {
-    // OJO: `extractTextFromBuffer` (que usan las demás rutas) llama a pdf-parse con la API v1 y por eso manda TODO PDF a visión
-    // (H-V147). Aquí se lee bien: un PDF con texto no gasta modelo y uno sin texto trae su número de páginas para el tope.
-    const pdf = await leerPdfSinModelo(buffer);
-    if (pdf && pdf.texto.length >= UMBRAL_TEXTO_PDF) return { tipo: "texto", texto: `[Archivo: ${attachment.nombre}]\n${pdf.texto}` };
-    return { tipo: "vision", nombre: attachment.nombre, mimeType, buffer, paginas: pdf ? pdf.paginas : null };
+    // 1a-1c-3b: el PDF NO se abre aquí (antes se abría con pdf-parse EN PROCESO, sin límites: H-V171). Se devuelve descargado y lo lee, junto con los demás PDF del
+    // mensaje, `leerPdfsDeMensaje` (lector aislado + semáforo + freno). OJO: `extractTextFromBuffer` (que usan las demás rutas) sigue llamando a pdf-parse con la API v1 (H-V147).
+    return { tipo: "pdf", nombre: attachment.nombre, mimeType, buffer };
   }
   if (mimeType.startsWith("image/")) {
     return { tipo: "vision", nombre: attachment.nombre, mimeType, buffer, paginas: null };

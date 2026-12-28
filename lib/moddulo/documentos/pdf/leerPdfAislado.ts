@@ -33,6 +33,8 @@ export interface DepsLeerPdfAislado {
   script?: string;
   ejecutable?: string;
   limites?: Partial<Pick<OpcionesEjecutor, "tiempoMaxMs" | "arranqueMaxMs" | "sondeoMs" | "salidaMaxBytes" | "stderrMaxBytes" | "fallosMedicionMax">>;
+  /** Reintentos tras una muerte «otro» (solo pruebas; por omisión `PDF_HIJO_REINTENTOS_OTRO`). */
+  reintentos?: number;
   /** Anula el tope efectivo de memoria (solo pruebas). */
   topeMbForzado?: number;
   cwd?: string;
@@ -72,7 +74,7 @@ export async function leerPdfAislado(bytes: Buffer, deps: DepsLeerPdfAislado = {
   };
   const ejecutar = deps.ejecutar ?? ejecutarHijoUnaVez;
   const ejecutor = deps.ejecutor ?? depsReales;
-  const intentos = 1 + PDF_HIJO_REINTENTOS_OTRO;
+  const intentos = 1 + (deps.reintentos ?? PDF_HIJO_REINTENTOS_OTRO);
   for (let intento = 1; intento <= intentos; intento++) {
     const s = await ejecutar(bytes, opciones, ejecutor);
     const base = `[documentos] pdf aislado intento=${intento} ms=${Math.round(s.ms)} picoMB=${Math.round(s.picoMb)} topeMB=${tope.topeMb}`;
@@ -90,7 +92,10 @@ export async function leerPdfAislado(bytes: Buffer, deps: DepsLeerPdfAislado = {
     registrar(`${base} resultado=pdf_excede_limites causa=${s.causa}${s.senal ? ` senal=${s.senal}` : ""}`);
     // «otro» = una muerte que NO provocó nuestro vigilante: se repite UNA vez con un hijo nuevo antes de rechazar.
     if (s.causa === "otro" && intento < intentos) continue;
-    return { ok: false, motivo: "pdf_excede_limites", causa: s.causa, cuentaParaFreno: s.causa !== "otro" };
+    // H-V177 (opción 3, decidida por Raúl): DOS intentos seguidos que mueren «por otro motivo» cuentan como UN golpe para el freno (un aborto nativo que repite con el mismo
+    // archivo no es un accidente aislado). Explícito: las muertes del vigilante cuentan siempre; un «otro» cuenta SOLO si ya hubo un intento anterior (`intento > 1`). Con un solo
+    // intento posible (sin reintento) un «otro» NO cuenta. Un «otro» seguido de un resultado correcto devuelve ese resultado: no cuenta.
+    return { ok: false, motivo: "pdf_excede_limites", causa: s.causa, cuentaParaFreno: s.causa !== "otro" || intento > 1 };
   }
   /* inalcanzable: el último intento siempre devuelve o lanza */
   throw new LectorPdfNoDisponible("antes_de_listo");

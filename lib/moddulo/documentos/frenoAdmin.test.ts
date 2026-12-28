@@ -1,8 +1,8 @@
 // lib/moddulo/documentos/frenoAdmin.test.ts — el procedimiento manual para levantar el freno: ids enmascarados, frase exacta, nada sin confirmación (lógica pura del script).
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { createMockAdminDb } from "@/lib/moddulo/__tests__/fixtures/adminMocks";
 import { join } from "node:path";
+import { createMockAdminDb } from "@/lib/moddulo/__tests__/fixtures/adminMocks";
 import { cargaDeDesbloqueo, COLECCION_FRENO, confirmacionValida, desbloquearEnTransaccion, elegirObjetivo, formatearFilaFreno, fraseDeConfirmacion, mismaHuella, resumirFreno, type DbTransaccional } from "./frenoAdmin";
 
 const H = 3_600_000;

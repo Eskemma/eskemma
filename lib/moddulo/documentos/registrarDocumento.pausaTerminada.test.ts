@@ -98,3 +98,16 @@ describe("A: el mismo cambio cubre el atajo T1 (reclamo.razon: otro proceso cerr
     expect(esResultadoRegistro("pdf_pausa_terminada")).toBe(true);
   });
 });
+
+describe("1a-1c-3b (observación a de 3a): si leer el freno FALLA en el atajo T1, la línea de registro conserva su etiqueta (no queda como «error» desconocido)", () => {
+  it("leerMarcasFreno lanza → la petición falla, y la línea sale con tipo=ninguno y el motivo guardado (pdf_pausado), sin ids ni mensajes del error", async () => {
+    escenario({ estado: "pendiente", motivo: undefined, expiraEnMs: VENCE + 30 * 60_000 });
+    t = VENCE - 3000;
+    const alm = crearAlmacenMemoria(() => t);
+    const roto = { ...db, collection: (n: string) => (n === COLECCION_FRENO ? { doc: () => ({ get: async () => { throw new Error("secreto-sintetico-uid"); } }) } : db.collection(n)), runTransaction: db.runTransaction.bind(db) } as never;
+    const semaforoQueCierra = { ejecutar: async (f: () => Promise<Respuesta>) => { db.seed(`${P}/${COLECCION_SUBIDAS}/${ID}`, { uid: "owner", nombre: "Informe.pdf", bytesDeclarados: PDF.length, estado: "rechazada", motivo: "pdf_pausado", creadaEnMs: T0, expiraEnMs: VENCE + 30 * 60_000, leaseHastaMs: null }); return f(); } };
+    await expect(registrarSubida({ proyectoId: "p1", uid: "owner", subidaId: ID }, { db: roto, almacen: alm.almacen, semaforo: semaforoQueCierra as never, ahora: () => t, registrar: (l) => lineas.push(l), rssMB: () => 100, pdfHabilitado: true })).rejects.toThrow();
+    expect(lineas.at(-1)).toMatch(/tipo=ninguno .*resultado=pdf_pausado$/);
+    expect(lineas.join("\n")).not.toMatch(/secreto-sintetico|owner/);
+  });
+});

@@ -61,15 +61,15 @@ describe("lo que provoca NUESTRO vigilante es rechazo TERMINAL que cuenta para e
   }
 });
 
-describe("«otro»: UN reintento con un hijo nuevo; si vuelve a morir es terminal pero NO cuenta", () => {
+describe("«otro»: UN reintento con un hijo nuevo; si vuelve a morir es terminal y (H-V177, opción 3) cuenta como UN golpe", () => {
   it("la segunda vez sale bien → resultado normal", async () => {
     const c = con(muerte("otro"), res(OK));
     expect(await leerPdfAislado(bytes, c.deps)).toMatchObject({ ok: true, estado: "listo" });
     expect(c.ejecutar).toHaveBeenCalledTimes(2);
   });
-  it("la segunda vez también muere por «otro» → pdf_excede_limites con cuentaParaFreno=false", async () => {
+  it("la segunda vez también muere por «otro» → pdf_excede_limites con cuentaParaFreno=true (dos seguidas = UN golpe)", async () => {
     const c = con(muerte("otro"), muerte("otro"));
-    expect(await leerPdfAislado(bytes, c.deps)).toEqual({ ok: false, motivo: "pdf_excede_limites", causa: "otro", cuentaParaFreno: false });
+    expect(await leerPdfAislado(bytes, c.deps)).toEqual({ ok: false, motivo: "pdf_excede_limites", causa: "otro", cuentaParaFreno: true });
     expect(c.ejecutar).toHaveBeenCalledTimes(2);
   });
   it("el reintento que muere por NUESTRO vigilante sí es terminal y sí cuenta (la causa de la última muerte)", async () => {
@@ -160,7 +160,7 @@ describe("registro: una línea por intento con vocabulario CERRADO", () => {
       { tipo: "muerte", causa: "otro", picoMb: 10, ms: 5, senal: "SIGABRT" },
     );
     const r = await leerPdfAislado(bytes, c.deps);
-    expect(r).toMatchObject({ ok: false, motivo: "pdf_excede_limites", causa: "otro", cuentaParaFreno: false }); // SIGABRT sin la frase = «otro»: reintento y NO cuenta
+    expect(r).toMatchObject({ ok: false, motivo: "pdf_excede_limites", causa: "otro", cuentaParaFreno: true }); // SIGABRT sin la frase = «otro»: reintento; dos seguidas cuentan UN golpe (H-V177)
     const l = c.lineas.filter((x) => x.includes("pdf aislado"));
     expect(l).toHaveLength(2); // con su reintento
     for (const x of l) expect(x).toMatch(/resultado=pdf_excede_limites causa=otro senal=SIGABRT$/);
