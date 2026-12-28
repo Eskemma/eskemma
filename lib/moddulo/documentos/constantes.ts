@@ -83,10 +83,12 @@ export const LEASE_REGISTRO_MS = 3 * 60_000;
 /** Barrido oportunista de subidas expiradas dentro de `solicitar-subida`: a lo más estos elementos y este tiempo (no puede alargar ni romper la ruta). */
 export const BARRIDO_MAX_ELEMENTOS = 20;
 /**
- * INTERRUPTOR ÚNICO del PDF en la ruta `registrar` (1a-1b: APAGADO). Apagado, `registrar` rechaza un PDF con `pdf_apagado` leyendo solo sus primeros bytes, ANTES de
- * descargar hasta 50 MB. Desde 1a-1c-2 la ingesta de PDF YA pasa por la lectura aislada (H-V161), pero el interruptor SIGUE APAGADO: se enciende en 1a-1c-4, después de verificar en Vercel (bloque V) y de migrar el chat al mismo semáforo (1a-1c-3).
+ * INTERRUPTOR ÚNICO del PDF en la ruta `registrar`. ENCENDIDO desde 1a-1c-4 (26-12-28): un PDF se reconoce por sus primeros bytes (rango, ANTES de descargar hasta 50 MB), pasa por
+ * el freno por persona y se lee SOLO con la lectura aislada (`leerPdfAislado`: proceso aparte vigilado por tiempo y memoria; nunca en proceso). Apagado, `registrar` rechazaría un
+ * PDF con `pdf_apagado` sin descargarlo; ese camino sigue en el código (y en las pruebas) como interruptor de emergencia, y `pdf_apagado` sigue siendo un motivo válido en
+ * `textos.ts` porque puede haber subidas ya rechazadas con él.
  */
-export const PDF_HABILITADO = false;
+export const PDF_HABILITADO = true;
 /** Bytes que se leen del inicio de un objeto (por rango) para reconocer un PDF sin descargarlo. */
 export const BYTES_INICIO_OBJETO = 32;
 /** Un objeto o una carpeta de `documentos/` sin registro solo se barre si tiene más de esta antigüedad (1 h): da margen a un intento en curso. */

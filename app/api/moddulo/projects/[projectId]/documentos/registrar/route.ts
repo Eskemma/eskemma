@@ -1,6 +1,6 @@
 // app/api/moddulo/projects/[projectId]/documentos/registrar/route.ts
 // docs-1a-1b — POST: registra el documento que la persona ya subió al lugar provisional (ver `solicitar-subida`). Cuerpo: { subidaId }.
-// El recorrido completo vive en `registrarDocumento.ts` (esta ruta solo traduce). PDF APAGADO en esta entrega (`PDF_HABILITADO`).
+// El recorrido completo vive en `registrarDocumento.ts` (esta ruta solo traduce). PDF ENCENDIDO desde 1a-1c-4 (`PDF_HABILITADO`).
 //   200 {duplicado:true,…} · 201 {docId, version, …} · 400 vacio|tope_bytes|archivo_distinto|solicitud_invalida · 401 · 404 «Proyecto no encontrado» (igual para
 //   no colaborador, rol sin permiso, subida ajena o inexistente) · 409 archivo_no_subido|subida_en_curso|tope_* · 410 subida_expirada · 422 (rechazo del archivo,
 //   incluido pdf_apagado) · 503 ocupado (Retry-After; conserva la subida y el objeto) · 500.

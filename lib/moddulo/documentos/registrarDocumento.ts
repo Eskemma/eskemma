@@ -131,6 +131,9 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
    * atajo de «ya rechazada» y para el reclamo T1 (`reclamo.razon`).
    */
   const respuestaDeRechazoGuardado = async (m: string): Promise<Respuesta> => {
+    // Una subida rechazada con `pdf_apagado` cuando el PDF estaba apagado: ahora el PDF se acepta, así que repetir 422 «no se pueden subir PDF» sería falso → misma salida que la
+    // pausa terminada (410, «sube el archivo otra vez»). Con el PDF apagado de nuevo (interruptor de emergencia) se conserva el 422.
+    if (m === "pdf_apagado" && pdfHabilitado) return cuerpoRechazo("pdf_pausa_terminada", 410);
     if (m !== "pdf_pausado") return cuerpoRechazo(m, 422);
     const f = estadoFreno(await leerMarcasFreno(d.db, p.uid), ahora());
     if (!f.bloqueado) return cuerpoRechazo("pdf_pausa_terminada", 410);

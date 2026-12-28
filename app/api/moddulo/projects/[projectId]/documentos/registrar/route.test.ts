@@ -99,12 +99,12 @@ describe("registrar (ruta)", () => {
     expect(pendientes).toHaveLength(1);
     await expect(Promise.resolve(pendientes[0]())).resolves.toBeUndefined();
   });
-  it("traduce 503 con Retry-After, 410 y 422 (pdf apagado) y programa el barrido también en esos casos", async () => {
-    const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
-    db.reset({ ...db.snapshot(), [`${P}/documentosSubidas/${ID}`]: { uid: "owner", nombre: "a.pdf", bytesDeclarados: pdf.length, estado: "pendiente", creadaEnMs: Date.now(), expiraEnMs: Date.now() + 9e6, leaseHastaMs: null, docId: null } });
+  it("traduce 503 con Retry-After, 410 y 422 (rechazo del archivo) y programa el barrido también en esos casos", async () => {
+    const pdf = Buffer.from([1, 2, 0, 3, 4, 0, 5]); // bytes sin formato conocido: 422 sin lanzar ningún hijo (con el PDF encendido, un PDF aquí lanzaría el lector real)
+    db.reset({ ...db.snapshot(), [`${P}/documentosSubidas/${ID}`]: { uid: "owner", nombre: "a.bin", bytesDeclarados: pdf.length, estado: "pendiente", creadaEnMs: Date.now(), expiraEnMs: Date.now() + 9e6, leaseHastaMs: null, docId: null } });
     alm.poner(rutaSubida("owner", "p1", ID), pdf);
     const r = await pedir({ subidaId: ID });
-    expect([r.status, (await r.json()).error]).toEqual([422, "pdf_apagado"]);
+    expect([r.status, (await r.json()).error]).toEqual([422, "formato_no_admitido"]);
     expect(pendientes).toHaveLength(1);
   });
   it("un fallo inesperado → 500 error_interno con UNA línea de registro con solo la clase, sin ids ni nombres", async () => {

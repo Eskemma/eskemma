@@ -215,12 +215,12 @@ describe("objeto subido: existe y pesa lo anunciado", () => {
   });
 });
 
-describe("PDF apagado: se rechaza leyendo solo los primeros bytes, ANTES de descargar", () => {
+describe("interruptor de emergencia APAGADO (`pdfHabilitado: false`; la constante está encendida desde 1a-1c-4): se rechaza leyendo solo los primeros bytes, ANTES de descargar", () => {
   it("422 pdf_apagado con texto, sin descargar ni ingerir; borra el provisional y deja la subida rechazada", async () => {
     const pdf = crearPdf({ paginas: ["La educación pública mejoró. ".repeat(10)] });
     escenario({ bytes: pdf });
     const ingerir = vi.fn();
-    const r = await ir("owner", { ingerir: ingerir as never });
+    const r = await ir("owner", { ingerir: ingerir as never, pdfHabilitado: false });
     expect([r.status, r.body.error, r.body.texto]).toEqual([422, "pdf_apagado", textoRechazo("pdf_apagado")]);
     expect(alm.llamadas.descargar).toBe(0);
     expect(alm.llamadas.leerInicio).toEqual([BYTES_INICIO_OBJETO]);
@@ -232,7 +232,7 @@ describe("PDF apagado: se rechaza leyendo solo los primeros bytes, ANTES de desc
   it("un PDF PEQUEÑO (menos de 32 bytes) también se reconoce por rango", async () => {
     const mini = Buffer.from("%PDF-1.4\n%%EOF\n");
     escenario({ bytes: mini });
-    const r = await ir();
+    const r = await ir("owner", { pdfHabilitado: false });
     expect(r.body.error).toBe("pdf_apagado");
   });
   it("un texto que solo MENCIONA «%PDF-» no es un PDF y sigue su camino", async () => {
@@ -585,7 +585,7 @@ describe("línea de registro: vocabulario cerrado y «error» solo para fallos r
     { nombre: "sin objeto subido", esperado: { status: 409, tipo: "desconocido", resultado: "archivo_no_subido", bytes: false }, correr: async () => { escenario({ subirObjeto: false }); return simple()(); } },
     { nombre: "objeto vacío", esperado: { status: 400, tipo: "desconocido", resultado: "vacio", bytes: true }, correr: async () => { escenario({ bytes: Buffer.alloc(0), declarado: 0 }); return simple()(); } },
     { nombre: "tamaño distinto de lo declarado", esperado: { status: 400, tipo: "desconocido", resultado: "archivo_distinto", bytes: true }, correr: async () => { escenario({ declarado: DOC.length + 1 }); return simple()(); } },
-    { nombre: "PDF apagado", esperado: { status: 422, tipo: "pdf", resultado: "pdf_apagado", bytes: true }, correr: async () => { escenario({ bytes: crearPdf({ paginas: ["x"] }), nombre: "A.pdf" }); return simple()(); } },
+    { nombre: "PDF apagado (interruptor de emergencia)", esperado: { status: 422, tipo: "pdf", resultado: "pdf_apagado", bytes: true }, correr: async () => { escenario({ bytes: crearPdf({ paginas: ["x"] }), nombre: "A.pdf" }); return simple({ pdfHabilitado: false })(); } },
     { nombre: "archivo ilegible", esperado: { status: 422, tipo: "desconocido", resultado: "formato_no_admitido", bytes: true }, correr: async () => { escenario({ bytes: Buffer.from([1, 2, 0, 3, 4, 0, 5]) }); return simple()(); } },
     // Aquí la línea la escribe `ingerir` (la extracción SÍ terminó bien); el tope lo decide después la transacción 2 y responde 409.
     { nombre: "tope de documentos visibles (la ingesta fue bien; lo rechaza la transacción 2)", esperado: { status: 409, tipo: "docx", resultado: "ok", bytes: true }, correr: async () => { escenario({ extra: docsEnProyecto(TOPES_PROYECTO.visibles) }); return simple()(); } },
@@ -612,7 +612,7 @@ describe("línea de registro: vocabulario cerrado y «error» solo para fallos r
     } },
     { nombre: "T1: la subida ya fue rechazada por el ganador (se cuenta con su motivo)", esperado: { status: 422, tipo: "ninguno", resultado: "pdf_apagado", bytes: false }, correr: async () => {
       escenario({ bytes: crearPdf({ paginas: ["x"] }), nombre: "A.pdf" }); const sem = unaInstancia(); const b: string[] = [];
-      const [, rb] = await Promise.all([llamar("A", { semaforo: sem }, []), llamar("B", { semaforo: sem }, b)]);
+      const [, rb] = await Promise.all([llamar("A", { semaforo: sem, pdfHabilitado: false }, []), llamar("B", { semaforo: sem, pdfHabilitado: false }, b)]);
       lineas.length = 0; lineas.push(...b);
       return { status: rb.status, linea: b[b.length - 1] };
     } },

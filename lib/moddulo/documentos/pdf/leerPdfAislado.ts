@@ -1,6 +1,6 @@
 // lib/moddulo/documentos/pdf/leerPdfAislado.ts
-// Lee un PDF en un PROCESO APARTE que se vigila y se mata por tiempo y memoria (1a-1c-1; H-V161). SOLO SERVIDOR. NADIE lo llama todavía: el cableado a `ingerir`/`registrar` es 1a-1c-2
-// (y el chat, 1a-1c-3); el interruptor `PDF_HABILITADO` sigue apagado. Reutilizable por cualquier lector de PDF (chat, Express/PESTEL, F3).
+// Lee un PDF en un PROCESO APARTE que se vigila y se mata por tiempo y memoria (1a-1c-1; H-V161). SOLO SERVIDOR. Cableado a `ingerir`/`registrar` en 1a-1c-2
+// (y el chat, 1a-1c-3); el interruptor `PDF_HABILITADO` se encendió en 1a-1c-4. Reutilizable por cualquier lector de PDF (chat, Express/PESTEL, F3).
 //
 // RESULTADO
 //  • Lectura normal → el mismo resultado de siempre (`listo`, `escaneo_pendiente` o los rechazos de dominio: protegido, pdf_danado, tope_caracteres, escaneo_largo).

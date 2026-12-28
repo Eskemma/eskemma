@@ -67,8 +67,8 @@ describe("el PADRE nunca abre un PDF ni hereda el entorno", () => {
   it("el script del hijo existe en la ruta de la constante", () => expect(existsSync(join(aqui, "../../../..", PDF_HIJO_SCRIPT))).toBe(true));
 });
 
-describe("1a-1c-2: la ingesta usa la lectura aislada, pero el interruptor SIGUE apagado", () => {
-  it("PDF_HABILITADO es false (se enciende en 1a-1c-4, después de V y de migrar el chat al mismo semáforo)", () => expect(PDF_HABILITADO).toBe(false));
+describe("1a-1c-4: la ingesta usa SIEMPRE la lectura aislada y el interruptor está ENCENDIDO", () => {
+  it("PDF_HABILITADO es true (se encendió en 1a-1c-4, después de V y de migrar el chat al mismo semáforo)", () => expect(PDF_HABILITADO).toBe(true));
   it("la ingesta llama a la lectura aislada; el registro solo habla con la ingesta (nunca con el ejecutor)", () => {
     expect(readFileSync(join(documentos, "ingerir.ts"), "utf8")).toMatch(/leerPdfAislado/);
     expect(readFileSync(join(documentos, "registrarDocumento.ts"), "utf8")).not.toMatch(/leerPdfAislado|ejecutorHijo/);
