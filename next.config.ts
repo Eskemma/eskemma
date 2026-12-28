@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
     "/api/moddulo/projects/*/documentos/registrar": HIJO_PDF_TRACING,
     // 1a-1c-3b: el chat lee los PDF por el MISMO hijo aislado, así que necesita la misma lista (la llave lleva `*`: en un glob los corchetes son una clase de caracteres).
     "/api/moddulo/chat/*": HIJO_PDF_TRACING,
+    // RUTA TEMPORAL (vista-previa-diag, se elimina en el corte que registre las mediciones): mide el lector aislado en una vista previa; necesita lo mismo que el chat para poder lanzarlo.
+    "/api/diagnostico-vista-previa/pdf": HIJO_PDF_TRACING,
   },
   // Imágenes permitidas
   images: {

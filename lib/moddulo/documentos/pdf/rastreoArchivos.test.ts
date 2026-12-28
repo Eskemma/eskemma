@@ -18,8 +18,9 @@ const cubre = (llave: string, ruta: string) => new RegExp(`^${llave.replace(/[.+
 const rutaUrl = "/" + RUTA.replace(/^app\//, "").replace(/\/route\.ts$/, "").replace("[projectId]", "p1");
 
 describe("outputFileTracingIncludes del hijo de PDF", () => {
-  it("hay exactamente DOS entradas (registrar y, desde 1a-1c-3b, el chat) y la llave de registrar cubre su ruta y solo esa", () => {
-    expect(entradas).toHaveLength(2);
+  it("hay exactamente TRES entradas (registrar, desde 1a-1c-3b el chat y, TEMPORAL desde vista-previa-diag, la ruta de diagnóstico de vistas previas) y la llave de registrar cubre su ruta y solo esa", () => {
+    expect(entradas).toHaveLength(3);
+    expect(entradas.map(([k]) => k)).toContain("/api/diagnostico-vista-previa/pdf");
     const llaveRegistrar = entradas.find(([k]) => k.includes("registrar"))![0];
     expect(cubre(llaveRegistrar, rutaUrl)).toBe(true);
     expect(cubre(llaveRegistrar, rutaUrl.replace("registrar", "solicitar-subida"))).toBe(false);
