@@ -1,0 +1,147 @@
+"use client";
+
+// app/components/shared/documentos/ListaDocumentos.tsx
+// docs-1b-A — Pantalla de documentos de SOLO LECTURA: pinta un `VistaPantalla` (todo el texto y las decisiones salen de `lib/documentos-cliente/vista.ts`). Sin rutas, sin ids ni nada de Moddulo:
+// otra app solo cambia el adaptador. Los nombres de archivo los pone la persona: se pintan SIEMPRE como texto (React los escapa; nunca HTML). Ningún botón de acción (son del corte C).
+import { useId } from "react";
+import ErrorCarga from "@/app/components/shared/ErrorCarga";
+import type { FilaVista, QuitadoVista, VersionVista, VistaPantalla } from "@/lib/documentos-cliente/vista";
+import { TEXTOS_PANTALLA } from "@/lib/documentos-cliente/textos";
+import { BOTON, CAJA_AVISO, CAJA_ERROR, SECUNDARIO, TARJETA, TEXTO_PRINCIPAL } from "./estilos";
+
+interface Props {
+  vista: VistaPantalla;
+  onAlternarVersiones: (clave: string) => void;
+  onAlternarQuitados: () => void;
+  onAlternarInfo: () => void;
+  onReintentar: () => void;
+}
+
+const Chevron = ({ abierto }: { abierto: boolean }) => (
+  <svg className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${abierto ? "rotate-90" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+  </svg>
+);
+
+/** Etiqueta de estado: SIEMPRE con texto (nunca solo color). */
+const ETIQUETA: Record<FilaVista["estado"], string> = {
+  listo: "border-gray-eske-30 text-black-eske-20 dark:border-white/20 dark:text-[#9AAEBE]",
+  solo_imagen: "border-yellow-eske/40 bg-yellow-eske/10 text-brown-eske-60 dark:text-yellow-eske",
+  no_usar: "border-yellow-eske/40 bg-yellow-eske/10 text-brown-eske-60 dark:text-yellow-eske",
+};
+
+function Versiones({ items, etiqueta }: { items: VersionVista[]; etiqueta: string }) {
+  return (
+    <ul aria-label={etiqueta} className="mt-2 space-y-1 border-l-2 border-gray-eske-20 pl-3 dark:border-white/10">
+      {items.map((v) => (
+        <li key={v.clave} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <span className={`${SECUNDARIO} min-w-0`}>{v.meta}</span>
+          <span className={`rounded-full border px-2 py-0.5 text-xs ${v.estado === "quitado" ? ETIQUETA.no_usar : ETIQUETA.listo}`}>{v.estadoTexto}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Fila({ f, onAlternar }: { f: FilaVista; onAlternar: (clave: string) => void }) {
+  const idVersiones = useId();
+  return (
+    <li className={`${TARJETA} p-4`}>
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <p className={`truncate font-semibold ${TEXTO_PRINCIPAL}`} title={f.nombre}>{f.nombre}</p>
+          <p className={`text-sm ${SECUNDARIO}`}>{f.meta}</p>
+        </div>
+        <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${ETIQUETA[f.estado]}`}>{f.estadoTexto}</span>
+      </div>
+      {f.notaEscaneo && <p className={`mt-2 text-sm ${SECUNDARIO}`}>{f.notaEscaneo}</p>}
+      {f.avisos.length > 0 && (
+        <ul className={`mt-2 list-disc space-y-0.5 pl-5 text-sm ${SECUNDARIO}`}>
+          {f.avisos.map((a, i) => <li key={i}>{a}</li>)}
+        </ul>
+      )}
+      {f.versiones && (
+        <div className="mt-2">
+          <button type="button" onClick={() => onAlternar(f.clave)} aria-expanded={f.versiones.abierto} aria-controls={idVersiones} aria-label={`${f.versiones.etiqueta}: ${f.versiones.etiquetaAccesible}`}
+            className={`${BOTON} gap-2 border-transparent`}>
+            <Chevron abierto={f.versiones.abierto} />
+            <span>{f.versiones.etiqueta}</span>
+          </button>
+          <div id={idVersiones} hidden={!f.versiones.abierto}>
+            {f.versiones.abierto && <Versiones items={f.versiones.items} etiqueta={f.versiones.etiquetaAccesible} />}
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Quitado({ q }: { q: QuitadoVista }) {
+  return (
+    <li className={`${TARJETA} p-4`}>
+      <p className={`truncate font-semibold ${TEXTO_PRINCIPAL}`} title={q.nombre}>{q.nombre}</p>
+      <p className={`text-sm ${SECUNDARIO}`}>{q.versionesTexto}</p>
+      <Versiones items={q.versiones} etiqueta={TEXTOS_PANTALLA.versionesDe(q.nombre)} />
+    </li>
+  );
+}
+
+export default function ListaDocumentos({ vista, onAlternarVersiones, onAlternarQuitados, onAlternarInfo, onReintentar }: Props) {
+  const idInfo = useId();
+  const idQuitados = useId();
+  if (vista.tipo === "cargando") {
+    return (
+      <div role="status" aria-live="polite" className="space-y-3">
+        <p className={`text-sm ${SECUNDARIO}`}>{vista.mensaje}</p>
+        {[0, 1, 2].map((i) => <div key={i} aria-hidden="true" className="h-20 animate-pulse rounded-xl bg-gray-eske-20/60 motion-reduce:animate-none dark:bg-white/10" />)}
+      </div>
+    );
+  }
+  if (vista.tipo === "sin_acceso_rol") return <p role="status" className={CAJA_AVISO}>{vista.mensaje}</p>;
+  if (vista.tipo === "error") {
+    return vista.reintentar ? <ErrorCarga mensaje={vista.mensaje} onReintentar={onReintentar} compacto /> : <p role="alert" className={CAJA_ERROR}>{vista.mensaje}</p>;
+  }
+  return (
+    <div aria-busy={vista.recargando} className="space-y-4">
+      <p className={`text-sm ${SECUNDARIO}`}>{vista.subtitulo}</p>
+      {vista.soloVer && <p role="status" className={CAJA_AVISO}>{vista.soloVer}</p>}
+      {vista.errorRecarga && (
+        <div role="alert" className={`${CAJA_ERROR} flex flex-wrap items-center gap-3`}>
+          <span>{vista.errorRecarga}</span>
+          <button type="button" onClick={onReintentar} className={`${BOTON} border-red-eske-60 text-red-eske-60 dark:border-red-eske-10 dark:text-red-eske-10`}>{TEXTOS_PANTALLA.reintentar}</button>
+        </div>
+      )}
+      <section aria-label="Contadores" className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <p className={`text-sm ${TEXTO_PRINCIPAL}`}>{vista.contadores.lista}</p>
+        <p className={`text-sm ${TEXTO_PRINCIPAL}`}>{vista.contadores.total}</p>
+        <button type="button" onClick={onAlternarInfo} aria-expanded={vista.contadores.infoAbierta} aria-controls={idInfo} className={`${BOTON} gap-2 border-transparent`}>
+          <span aria-hidden="true">ⓘ</span>
+          <span>{vista.contadores.infoBoton}</span>
+        </button>
+      </section>
+      <p id={idInfo} hidden={!vista.contadores.infoAbierta} className={`text-sm ${SECUNDARIO}`}>{vista.contadores.infoTexto}</p>
+      {vista.avisosCupo.map((a) => <p key={a.clave} role="status" className={CAJA_AVISO}>{a.texto}</p>)}
+      {vista.pendientes.map((p) => <p key={p.clave} role="status" className={CAJA_AVISO}>{p.texto}</p>)}
+      {vista.vacia && <p className={`${TARJETA} p-6 text-center text-sm ${SECUNDARIO}`}>{vista.vacia}</p>}
+      {vista.filas.length > 0 && (
+        <ul aria-label="Documentos" className="space-y-3">
+          {vista.filas.map((f) => <Fila key={f.clave} f={f} onAlternar={onAlternarVersiones} />)}
+        </ul>
+      )}
+      {vista.avisoNoUsar && <p className={`text-sm ${SECUNDARIO}`}>{vista.avisoNoUsar}</p>}
+      {vista.quitados && (
+        <section aria-label={vista.quitados.titulo}>
+          <h2 className="m-0">
+            <button type="button" onClick={onAlternarQuitados} aria-expanded={vista.quitados.abierto} aria-controls={idQuitados} className={`${BOTON} gap-2 border-transparent`}>
+              <Chevron abierto={vista.quitados.abierto} />
+              <span>{vista.quitados.titulo}</span>
+            </button>
+          </h2>
+          <ul id={idQuitados} hidden={!vista.quitados.abierto} className="mt-2 space-y-3">
+            {vista.quitados.abierto && vista.quitados.items.map((q) => <Quitado key={q.clave} q={q} />)}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

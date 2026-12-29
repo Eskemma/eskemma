@@ -10,10 +10,11 @@
 // responde 200 con `ya: true` y no escribe. Un solo `vigente` por nombre: restaurar y poner como actual deciden mirando los documentos del nombre DENTRO de la transacción.
 import type { Firestore } from "firebase-admin/firestore";
 import { TOPES_PROYECTO } from "./constantes";
-import { puedeGestionarDocumentos, puedeVerDocumentos, rolDeColaborador } from "./permisos";
+import { puedeGestionarDocumentos, puedeSubirDocumentos, puedeVerDocumentos, rolDeColaborador } from "./permisos";
 import { RESUMEN_VACIO, type ResumenDocumentos } from "./resumen";
 import { COLECCION_DOCUMENTOS, COLECCION_RESUMEN, DOC_RESUMEN, ESTADO_ELIMINANDO } from "./subidas";
 import { ETIQUETAS_ESTADO, TEXTO_AVISO_NO_USAR, textoGestion } from "./textosGestion";
+import { esCodigoAviso, textoAviso } from "./textos";
 import type { EstadoDocumento } from "./versiones";
 
 export type AccionGestion = "usar" | "quitar" | "restaurar" | "poner_vigente";
@@ -31,12 +32,18 @@ interface Doc {
   creadoEnMs: number;
   tieneTexto: boolean;
   usar?: boolean;
+  /** Lo que la ingesta guardó de lo que NO se leyó (`codigo` y `cantidad`; el texto guardado NO se usa: se regenera desde la única fuente de textos). */
+  avisos?: unknown;
+  /** Solo en lápidas (1a-2b). */
+  eliminandoEnMs?: number;
 }
 
 export interface DepsGestion {
   db: Firestore;
   /** Solo para pruebas: línea de registro (por omisión `console.info`). */
   registrar?: (linea: string) => void;
+  /** Reloj (por omisión `Date.now`): solo la lista lo usa, para los segundos que lleva una eliminación en curso. */
+  ahora?: () => number;
 }
 export interface Respuesta {
   status: number;
@@ -77,6 +84,8 @@ interface FilaVigente {
   usar: boolean;
   /** Texto que ve la persona junto al documento: «No se usa» manda sobre el estado de lectura. */
   estadoTexto: string;
+  /** 1a-2b/docs-1b-A (aditivo): lo que NO se leyó del documento, como `{ texto }` (nunca códigos ni contenido). Vacío si no hay avisos. */
+  avisos: Array<{ texto: string }>;
   /** Las demás versiones del nombre (anteriores y quitadas), de la más nueva a la más vieja: así «restaurar» y «poner como actual» son alcanzables. */
   versiones: VersionLista[];
 }
@@ -84,6 +93,22 @@ interface FilaQuitada {
   nombre: string;
   /** Un nombre SIN versión vigente: sus versiones quitadas y anteriores, de la más nueva a la más vieja. */
   versiones: VersionLista[];
+}
+
+/** Avisos de lectura de un documento: solo códigos CONOCIDOS, con el texto de la única fuente (`textos.ts`); sin duplicados; nunca el texto guardado ni nada del documento. */
+export function avisosParaLista(avisos: unknown): Array<{ texto: string }> {
+  if (!Array.isArray(avisos)) return [];
+  const vistos = new Set<string>();
+  const salida: Array<{ texto: string }> = [];
+  for (const a of avisos as Array<{ codigo?: unknown; cantidad?: unknown } | null>) {
+    if (!a || !esCodigoAviso(a.codigo)) continue;
+    const cantidad = typeof a.cantidad === "number" && Number.isFinite(a.cantidad) && a.cantidad >= 0 ? Math.floor(a.cantidad) : undefined;
+    const texto = textoAviso(a.codigo, cantidad);
+    if (vistos.has(texto)) continue;
+    vistos.add(texto);
+    salida.push({ texto });
+  }
+  return salida;
 }
 
 /**
@@ -96,7 +121,13 @@ export async function listarDocumentos(p: { proyectoId: string; uid: string }, d
   const proyRef = d.db.collection("moddulo_projects").doc(p.proyectoId);
   const [resSnap, docsSnap] = await Promise.all([proyRef.collection(COLECCION_RESUMEN).doc(DOC_RESUMEN).get(), proyRef.collection(COLECCION_DOCUMENTOS).get()]);
   const resumen: ResumenDocumentos = resSnap.exists ? (resSnap.data() as ResumenDocumentos) : RESUMEN_VACIO;
-  const docs = docsSnap.docs.map((s) => ({ ...(s.data() as Doc), docId: s.id })).filter((x) => ESTADOS_VISIBLES.has(x.estado));
+  const todos = docsSnap.docs.map((s) => ({ ...(s.data() as Doc), docId: s.id }));
+  const docs = todos.filter((x) => ESTADOS_VISIBLES.has(x.estado));
+  // docs-1b-A (aditivos): qué puede hacer quien mira (el servidor decide; la pantalla solo oculta) y, solo para la persona dueña, las eliminaciones que están en marcha o quedaron a medias
+  // (las lápidas YA vienen en esta misma consulta: ninguna lectura ni índice nuevo).
+  const permisos = { subir: puedeSubirDocumentos(rol), gestionar: puedeGestionarDocumentos(rol), eliminar: rol === "owner" };
+  const ahora = (d.ahora ?? (() => Date.now()))();
+  const eliminacionesPendientes = permisos.eliminar ? pendientesDeEliminar(todos, ahora) : [];
 
   const porNombre = new Map<string, Doc[]>();
   for (const x of docs) porNombre.set(x.nombreClave, [...(porNombre.get(x.nombreClave) ?? []), x]);
@@ -125,6 +156,7 @@ export async function listarDocumentos(p: { proyectoId: string; uid: string }, d
         estado,
         usar,
         estadoTexto: !usar ? ETIQUETAS_ESTADO.no_usar : ETIQUETAS_ESTADO[estado],
+        avisos: avisosParaLista(vigente.avisos),
         versiones: ordenado.filter((x) => x !== vigente).map(version),
       });
     } else {
@@ -141,8 +173,26 @@ export async function listarDocumentos(p: { proyectoId: string; uid: string }, d
       resumen: { visibles: resumen.visibles, total: resumen.total },
       topes: { visibles: TOPES_PROYECTO.visibles, total: TOPES_PROYECTO.total, versionesPorNombre: TOPES_PROYECTO.versionesPorNombre },
       aviso: TEXTO_AVISO_NO_USAR,
+      permisos,
+      eliminacionesPendientes,
     },
   };
+}
+
+/**
+ * Una entrada por NOMBRE con lápidas: `docId` de una de ellas (basta para repetir «eliminar»; el servidor actúa sobre todas las versiones del nombre), el nombre para mostrar y los SEGUNDOS que lleva la más
+ * antigua (una lápida reciente puede ser una eliminación EN MARCHA de otra pestaña o persona, no una caída). `segundos: null` = la lápida no trae fecha (dato incompleto): la pantalla la trata como vieja.
+ */
+export function pendientesDeEliminar(todos: ReadonlyArray<Doc>, ahoraMs: number): Array<{ docId: string; nombre: string; segundos: number | null }> {
+  const porNombre = new Map<string, Doc[]>();
+  for (const x of todos) if ((x.estado as string) === ESTADO_ELIMINANDO) porNombre.set(x.nombreClave, [...(porNombre.get(x.nombreClave) ?? []), x]);
+  const salida: Array<{ docId: string; nombre: string; segundos: number | null }> = [];
+  for (const grupo of porNombre.values()) {
+    const ordenado = [...grupo].sort((a, b) => a.docId.localeCompare(b.docId));
+    const fechas = grupo.map((x) => x.eliminandoEnMs).filter((m): m is number => typeof m === "number" && Number.isFinite(m));
+    salida.push({ docId: ordenado[0].docId, nombre: ordenado[0].nombre, segundos: fechas.length === grupo.length ? Math.max(0, Math.floor((ahoraMs - Math.min(...fechas)) / 1000)) : null });
+  }
+  return salida.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
 // ───────────────────────────── operaciones ─────────────────────────────

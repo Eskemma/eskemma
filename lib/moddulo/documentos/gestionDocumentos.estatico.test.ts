@@ -26,7 +26,7 @@ describe("1a-2a no toca archivos, PDF, modelo, Storage ni freno", () => {
   }
   it("la lógica solo importa módulos puros de documentos y el tipo de Firestore", () => {
     const imports = [...codigo("gestion").matchAll(/^import .* from "([^"]+)";?$/gm)].map((m) => m[1]);
-    for (const i of imports) expect(["firebase-admin/firestore", "./constantes", "./permisos", "./resumen", "./subidas", "./textosGestion", "./versiones"], i).toContain(i);
+    for (const i of imports) expect(["firebase-admin/firestore", "./constantes", "./permisos", "./resumen", "./subidas", "./textos", "./textosGestion", "./versiones"], i).toContain(i);
   });
   it("esta capa no elimina nada: ni constancias, ni borrados, ni la acción «eliminar» (solo reconoce la lápida para negarse)", () => {
     expect(codigo("gestion")).not.toMatch(/documentosEliminados|COLECCION_ELIMINADOS|\.delete\(|recursiveDelete|"eliminar"/);

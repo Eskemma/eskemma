@@ -15,6 +15,8 @@ interface PhaseNavProps {
   onLinkClick?: () => void;
   /** RDA acumulativo del proyecto — leído una sola vez en layout.tsx */
   rda?: Record<string, RDAItem>;
+  /** docs-1b-A: enlace «Documentos» (solo si la pantalla está encendida y el rol la incluye; si no, no se pasa y no se dibuja). */
+  documentosHref?: string;
 }
 
 // Solo 3 estados visuales: activa (azul, máxima prioridad) > completada
@@ -49,6 +51,7 @@ export default function PhaseNav({
   phaseStatuses = {},
   onLinkClick,
   rda,
+  documentosHref,
 }: PhaseNavProps) {
   const pathname = usePathname();
 
@@ -117,6 +120,21 @@ export default function PhaseNav({
 
       {/* Footer */}
       <div className="shrink-0 border-t border-gray-eske-20 dark:border-white/10 px-4 py-3 space-y-2">
+        {documentosHref && (
+          <Link
+            href={documentosHref}
+            onClick={onLinkClick}
+            aria-current={pathname.endsWith("/documentos") ? "page" : undefined}
+            className={`flex min-h-[44px] items-center gap-2 text-xs font-semibold transition-colors lg:min-h-0 ${
+              pathname.endsWith("/documentos") ? "text-bluegreen-eske dark:text-[#6BA4C6]" : "text-black-eske-10 dark:text-[#9AAEBE] hover:text-bluegreen-eske dark:hover:text-[#4791B3]"
+            }`}
+          >
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+            </svg>
+            Documentos
+          </Link>
+        )}
         <button
           onClick={() => setShowHistory(true)}
           className={`flex items-center gap-2 text-xs font-semibold transition-colors ${

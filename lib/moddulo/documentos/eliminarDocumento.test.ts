@@ -180,7 +180,9 @@ describe("la lápida: invisible desde el primer paso", () => {
     expect(resumen()).toEqual({ visibles: 1, total: 1 });
     expect(constancias()).toHaveLength(3);
     const l = (await listarDocumentos({ proyectoId: "p1", uid: "owner" }, { db: db as never })).body as any;
-    expect(JSON.stringify(l)).not.toMatch(/Informe/);
+    // docs-1b-A: la lápida sigue FUERA de `documentos` y `quitados`; solo la persona dueña la ve como «eliminación pendiente» (campo aditivo nuevo).
+    expect(JSON.stringify({ documentos: l.documentos, quitados: l.quitados })).not.toMatch(/Informe/);
+    expect(l.eliminacionesPendientes.map((x: any) => x.nombre)).toEqual(["Informe"]);
     expect(l.documentos.map((d: any) => d.nombre)).toEqual(["Otro"]);
     expect(documentosUsables(docsDe()).map((d) => d.docId)).toEqual([]); // «Otro» es escaneo sin texto
     expect(lineas.at(-1)).toMatch(/^\[documentos\] eliminar resultado=error:ErrorDeAlmacen$/);

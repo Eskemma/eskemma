@@ -70,6 +70,9 @@ const FIJOS_AVISO: Record<Exclude<AvisoCodigo, "hojas_ocultas" | "paginas_sin_te
   cuadros_de_texto: "Este documento tiene cuadros de texto que no se leyeron.",
 };
 
+/** ¿Es un código de aviso que esta fuente conoce? (Lo usa la lista para no mostrar nunca un código ajeno ni un texto guardado.) */
+export const esCodigoAviso = (x: unknown): x is AvisoCodigo => typeof x === "string" && (x === "hojas_ocultas" || x === "paginas_sin_texto" || Object.prototype.hasOwnProperty.call(FIJOS_AVISO, x));
+
 /** Texto de un aviso (algo del documento que NO se leyó). `cantidad` solo importa en los que cuentan cosas. */
 export function textoAviso(codigo: AvisoCodigo, cantidad?: number): string {
   if (codigo === "hojas_ocultas") {

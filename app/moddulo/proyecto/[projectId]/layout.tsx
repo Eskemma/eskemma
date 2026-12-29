@@ -1,7 +1,7 @@
 // app/moddulo/proyecto/[projectId]/layout.tsx
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { notFound, useParams, usePathname } from "next/navigation";
 import Link from "next/link";
 import PhaseNav from "@/app/moddulo/components/PhaseNav";
@@ -9,6 +9,9 @@ import HistorialFase from "@/app/moddulo/components/HistorialFase";
 import type { RDAItem, PhaseId, PhaseStatus } from "@/types/moddulo.types";
 import { PHASE_ORDER } from "@/types/moddulo.types";
 import { debeMostrarNotFound } from "@/lib/moddulo/proyectoNoEncontrado";
+import { useAuth } from "@/context/AuthContext";
+import { RolProyectoProvider, rolEnColaboradores } from "@/app/moddulo/components/RolProyectoContext";
+import { documentosPantallaVisible } from "@/lib/moddulo/documentosPantalla";
 
 export default function ProjectLayout({ children }: { children: React.ReactNode }) {
   const params = useParams();
@@ -32,6 +35,12 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   const [projectName, setProjectName] = useState<string>("");
   // El proyecto no existe (eliminado) o el usuario no colabora → página 404 (ver lib/moddulo/proyectoNoEncontrado.ts).
   const [proyectoNoEncontrado, setProyectoNoEncontrado] = useState(false);
+  // Rol de la persona en ESTE proyecto (de `project.collaborators`, que esta misma respuesta ya trae): `undefined` mientras se carga. Lo comparte con las páginas hijas el contexto.
+  const { user } = useAuth();
+  const [colaboradores, setColaboradores] = useState<unknown>(undefined);
+  const rolProyecto = useMemo(() => (colaboradores === undefined ? undefined : rolEnColaboradores(colaboradores, user?.uid)), [colaboradores, user?.uid]);
+  // docs-1b-A: la pantalla de documentos está APAGADA (ver `documentosPantalla.ts`) y no existe para el rol cliente.
+  const mostrarDocumentos = documentosPantallaVisible() && rolProyecto !== "client";
 
   // Bloquear scroll del body — el scroll vive dentro del chat, no en la página
   useEffect(() => {
@@ -47,6 +56,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
         return r.ok ? r.json() : null;
       })
       .then((data) => {
+        setColaboradores(data?.project?.collaborators ?? null);
         if (data?.project?.rda) setRda(data.project.rda);
         if (data?.project?.name) setProjectName(data.project.name);
         if (data?.project?.phases) {
@@ -58,7 +68,10 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
           setPhaseStatuses(statuses);
         }
       })
-      .catch(() => { /* no-op — el sidebar simplemente no muestra estados */ });
+      .catch(() => {
+        // El sidebar simplemente no muestra estados; el rol queda sin determinar (el servidor sigue decidiendo).
+        setColaboradores(null);
+      });
   }, [projectId]);
 
   // notFound() solo es válido durante el render (no en efectos): se dispara desde el estado.
@@ -123,6 +136,19 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
             {/* Historial del proyecto: solo en las 3 fases con historial (segmento exacto de la ruta). Con el panel
                 cerrado no carga nada (C4a-2b). */}
             <HistorialFase projectId={projectId} pathname={pathname} contenidoRef={contenidoRef} />
+            {mostrarDocumentos && (
+              <Link
+                href={`/moddulo/proyecto/${projectId}/documentos`}
+                aria-current={pathname.endsWith("/documentos") ? "page" : undefined}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-lg px-2 text-sm text-white-eske transition-colors hover:bg-white-eske/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white-eske sm:min-h-[36px] sm:px-3"
+              >
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+                <span className="hidden sm:inline">Documentos</span>
+                <span className="sm:hidden sr-only">Documentos</span>
+              </Link>
+            )}
             {/* Descarga consolidada de todos los informes del proyecto —
                 oculta por completo (no solo deshabilitada) antes de F9. */}
             {isEvaluacionActive && (
@@ -148,7 +174,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
           }`}
         >
           <div className="w-56 h-full">
-            <PhaseNav projectId={projectId} rda={rda} phaseStatuses={phaseStatuses} />
+            <PhaseNav projectId={projectId} rda={rda} phaseStatuses={phaseStatuses} documentosHref={mostrarDocumentos ? `/moddulo/proyecto/${projectId}/documentos` : undefined} />
           </div>
         </div>
 
@@ -193,6 +219,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
                 projectId={projectId}
                 rda={rda}
                 phaseStatuses={phaseStatuses}
+                documentosHref={mostrarDocumentos ? `/moddulo/proyecto/${projectId}/documentos` : undefined}
                 onLinkClick={() => setMobileSidebarOpen(false)}
               />
             </div>
@@ -200,7 +227,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
         </div>
 
         {/* Page content */}
-        <main className="flex-1 overflow-hidden">{children}</main>
+        <main className="flex-1 overflow-hidden"><RolProyectoProvider value={rolProyecto}>{children}</RolProyectoProvider></main>
       </div>
     </div>
   );
