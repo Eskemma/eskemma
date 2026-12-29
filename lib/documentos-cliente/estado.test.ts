@@ -31,6 +31,12 @@ describe("carga", () => {
 });
 
 describe("recarga con datos previos", () => {
+  it("al despachar «cargar» con datos previos se CONSERVAN (estado.ts, caso «cargar»): fase «listo» y recargando; la subida y la lista no desaparecen entre archivos", () => {
+    const base = correr({ t: "cargar", n: 1 }, ok(1));
+    const r = reducirDocumentos(base, { t: "cargar", n: 2 });
+    expect(r.datos).toBe(base.datos);
+    expect(r).toMatchObject({ fase: "listo", recargando: true, error: null });
+  });
   it("una recarga fallida CONSERVA la lista y avisa (no la reemplaza ni la vacía); una buena la refresca", () => {
     const base = correr({ t: "cargar", n: 1 }, ok(1));
     const r = reducirDocumentos(base, { t: "cargar", n: 2 });

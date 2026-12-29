@@ -10,7 +10,7 @@ import type { RDAItem, PhaseId, PhaseStatus } from "@/types/moddulo.types";
 import { PHASE_ORDER } from "@/types/moddulo.types";
 import { debeMostrarNotFound } from "@/lib/moddulo/proyectoNoEncontrado";
 import { useAuth } from "@/context/AuthContext";
-import { RolProyectoProvider, rolEnColaboradores } from "@/app/moddulo/components/RolProyectoContext";
+import { RolProyectoProvider, calcularRolProyecto } from "@/app/moddulo/components/RolProyectoContext";
 import { documentosPantallaVisible } from "@/lib/moddulo/documentosPantalla";
 
 export default function ProjectLayout({ children }: { children: React.ReactNode }) {
@@ -38,7 +38,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   // Rol de la persona en ESTE proyecto (de `project.collaborators`, que esta misma respuesta ya trae): `undefined` mientras se carga. Lo comparte con las páginas hijas el contexto.
   const { user } = useAuth();
   const [colaboradores, setColaboradores] = useState<unknown>(undefined);
-  const rolProyecto = useMemo(() => (colaboradores === undefined ? undefined : rolEnColaboradores(colaboradores, user?.uid)), [colaboradores, user?.uid]);
+  const rolProyecto = useMemo(() => calcularRolProyecto(colaboradores, user?.uid), [colaboradores, user?.uid]);
   // docs-1b-A: la pantalla de documentos está APAGADA (ver `documentosPantalla.ts`) y no existe para el rol cliente.
   const mostrarDocumentos = documentosPantallaVisible() && rolProyecto !== "client";
 

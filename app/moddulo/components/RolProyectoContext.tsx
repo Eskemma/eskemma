@@ -10,6 +10,15 @@ const Contexto = createContext<RolProyecto>(undefined);
 export const RolProyectoProvider = Contexto.Provider;
 export const useRolProyecto = (): RolProyecto => useContext(Contexto);
 
+/**
+ * Rol que comparte el layout. `undefined` (= ESPERAR) mientras no haya colaboradores O la sesión no haya cargado a la persona: sin uid, `rolEnColaboradores` daría `null`
+ * («no se pudo determinar») y la lista se pediría antes de tiempo (parpadeo de «Ya no tienes acceso a este proyecto»; corrección heredada de A).
+ */
+export function calcularRolProyecto(colaboradores: unknown, uid: string | undefined): RolProyecto {
+  if (colaboradores === undefined || !uid) return undefined;
+  return rolEnColaboradores(colaboradores, uid);
+}
+
 /** Rol de `uid` en una lista de colaboradores (misma lectura que hace el servidor, solo de `collaborators`). */
 export function rolEnColaboradores(colaboradores: unknown, uid: string | undefined): CollaboratorRole | null {
   if (!uid || !Array.isArray(colaboradores)) return null;

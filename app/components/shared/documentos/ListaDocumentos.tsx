@@ -47,12 +47,13 @@ function Fila({ f, onAlternar }: { f: FilaVista; onAlternar: (clave: string) => 
   const idVersiones = useId();
   return (
     <li className={`${TARJETA} p-4`}>
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      {/* H-V205: en ancho angosto la etiqueta pasa DEBAJO del nombre y el nombre se parte (no se trunca); desde `sm` van lado a lado. */}
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
         <div className="min-w-0 flex-1">
-          <p className={`truncate font-semibold ${TEXTO_PRINCIPAL}`} title={f.nombre}>{f.nombre}</p>
+          <p className={`break-words font-semibold ${TEXTO_PRINCIPAL}`}>{f.nombre}</p>
           <p className={`text-sm ${SECUNDARIO}`}>{f.meta}</p>
         </div>
-        <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${ETIQUETA[f.estado]}`}>{f.estadoTexto}</span>
+        <span className={`w-fit shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${ETIQUETA[f.estado]}`}>{f.estadoTexto}</span>
       </div>
       {f.notaEscaneo && <p className={`mt-2 text-sm ${SECUNDARIO}`}>{f.notaEscaneo}</p>}
       {f.avisos.length > 0 && (
@@ -79,7 +80,7 @@ function Fila({ f, onAlternar }: { f: FilaVista; onAlternar: (clave: string) => 
 function Quitado({ q }: { q: QuitadoVista }) {
   return (
     <li className={`${TARJETA} p-4`}>
-      <p className={`truncate font-semibold ${TEXTO_PRINCIPAL}`} title={q.nombre}>{q.nombre}</p>
+      <p className={`break-words font-semibold ${TEXTO_PRINCIPAL}`}>{q.nombre}</p>
       <p className={`text-sm ${SECUNDARIO}`}>{q.versionesTexto}</p>
       <Versiones items={q.versiones} etiqueta={TEXTOS_PANTALLA.versionesDe(q.nombre)} />
     </li>

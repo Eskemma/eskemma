@@ -106,7 +106,8 @@ const quitadoVista = (q: FilaQuitada, fmt: (iso: string) => string): QuitadoVist
 
 function avisosDeCupo(r: RespuestaLista): AvisoCupoVista[] {
   const salida: AvisoCupoVista[] = [];
-  if (r.resumen.visibles >= r.topes.visibles) salida.push({ clave: "lista_llena", texto: T.listaLlena(r.topes.visibles) });
+  // «Quita alguno» solo para quien puede quitar; quien no puede (analista) ve solo que la lista está llena.
+  if (r.resumen.visibles >= r.topes.visibles) salida.push({ clave: "lista_llena", texto: r.permisos.gestionar ? T.listaLlena(r.topes.visibles) : T.listaLlenaNeutra(r.topes.visibles) });
   if (r.resumen.total >= Math.ceil(r.topes.total * FRACCION_AVISO_TOTAL)) salida.push({ clave: "total_cerca", texto: T.totalCerca(r.resumen.total, r.topes.total) });
   return salida;
 }

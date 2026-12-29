@@ -15,6 +15,8 @@ export const TEXTOS_PANTALLA = {
   listaLlena: (max: number) => `Ya tienes ${max} documentos en la lista. Para subir otro, quita alguno que ya no necesites.`,
   totalCerca: (n: number, max: number) =>
     `Este proyecto guarda ${n} de ${max} documentos (cuentan también las versiones anteriores y los quitados). Quitar no libera espacio; para liberarlo, la persona dueña tiene que eliminar definitivamente alguno de los quitados.`,
+  /** Para quien NO puede quitar documentos (p. ej. analista): solo dice que está llena. */
+  listaLlenaNeutra: (max: number) => `La lista está llena: tiene ${max} de ${max} documentos.`,
   contadorLista: (n: number, max: number) => `Documentos en la lista: ${n} de ${max}`,
   contadorTotal: (n: number, max: number) => `Guardados en total: ${n} de ${max}`,
   infoBoton: "Qué cuenta en el total",

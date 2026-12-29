@@ -4,6 +4,7 @@
 // Ningún `console.*` escribe nombres ni ids (solo se registra la CLASE del fallo de red).
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ESTADO_INICIAL_DOCUMENTOS, reducirDocumentos } from "@/lib/documentos-cliente/estado";
+import { normalizarRespuestaLista } from "@/lib/documentos-cliente/tipos";
 import type { RolProyecto } from "@/app/moddulo/components/RolProyectoContext";
 
 export interface AdaptadorLectura {
@@ -35,17 +36,20 @@ export function useDocumentosProyecto(projectId: string, rol: RolProyecto, adapt
     };
   }, []);
 
-  const cargar = useCallback(() => {
+  /** Recarga la lista. Devuelve el total de documentos guardados que muestra la respuesta (o `null` si no se pudo cargar): la subida lo usa para hablar con verdad de un resultado ambiguo. */
+  const cargar = useCallback((): Promise<number | null> => {
     const n = ++contador.current;
     despachar({ t: "cargar", n });
-    adaptador
+    return adaptador
       .listar(projectId)
       .then((r) => {
         if (vivo.current) despachar({ t: "respuesta", n, status: r.status, cuerpo: r.cuerpo });
+        return r.status === 200 ? (normalizarRespuestaLista(r.cuerpo)?.resumen.total ?? null) : null;
       })
       .catch((e: unknown) => {
         console.warn(`[documentos] listar fallo clase=${(e as { name?: string } | null)?.name ?? "desconocida"}`);
         if (vivo.current) despachar({ t: "fallo_red", n });
+        return null;
       });
   }, [adaptador, projectId]);
 
@@ -56,7 +60,7 @@ export function useDocumentosProyecto(projectId: string, rol: RolProyecto, adapt
       despachar({ t: "sin_rol_documentos" });
       return;
     }
-    cargar();
+    void cargar();
   }, [rol, cargar]);
 
   return {
