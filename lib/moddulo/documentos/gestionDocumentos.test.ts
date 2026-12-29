@@ -224,7 +224,7 @@ describe("quién puede y entradas inválidas", () => {
       expect((await op("quitar", uid === "owner" ? 1 : 1, uid)).status).toBe(200);
     }
   });
-  it("documento inexistente o de otro proyecto: 404 con su texto; docId mal formado o acción desconocida (incluida «eliminar», que es de 1a-2b): 400 sin leer nada", async () => {
+  it("documento inexistente o de otro proyecto: 404 con su texto; docId mal formado o acción desconocida (incluida «eliminar», que NO pasa por esta capa: la despacha la ruta a eliminarDocumento.ts): 400 sin leer nada", async () => {
     sembrar([{ n: 1, nombre: "A", version: 1, estado: "vigente" }]);
     const antes = snap();
     expect(await op("quitar", 99)).toMatchObject({ status: 404, body: { error: "documento_no_encontrado", texto: TEXTOS_GESTION.documento_no_encontrado } });
@@ -234,8 +234,16 @@ describe("quién puede y entradas inválidas", () => {
     for (const accion of ["eliminar", "borrar", "", undefined, 3, "__proto__"]) expect((await op(accion as never, 1)).status, String(accion)).toBe(400);
     sinCambios(antes);
   });
-  it("las lápidas y estados desconocidos se tratan como inexistentes (la capa no los toca)", async () => {
+  it("una LÁPIDA (eliminación en curso, 1a-2b) responde 409 se_esta_eliminando a usar, quitar, restaurar y poner como actual, sin escribir", async () => {
     sembrar([], { [`${P}/documentos/${id(1)}`]: { docId: id(1), nombre: "A", nombreClave: "a", version: 1, estado: "eliminando", tieneTexto: true, creadoEnMs: 1 } });
+    const antes = snap();
+    for (const a of ["usar", "quitar", "restaurar", "poner_vigente"]) {
+      expect(await op(a, 1, "owner", { usar: true }), a).toMatchObject({ status: 409, body: { error: "se_esta_eliminando", texto: TEXTOS_GESTION.se_esta_eliminando } });
+    }
+    sinCambios(antes);
+  });
+  it("un estado desconocido (ni visible ni lápida) se sigue tratando como inexistente", async () => {
+    sembrar([], { [`${P}/documentos/${id(1)}`]: { docId: id(1), nombre: "A", nombreClave: "a", version: 1, estado: "raro", tieneTexto: true, creadoEnMs: 1 } });
     const antes = snap();
     for (const a of ["usar", "quitar", "restaurar", "poner_vigente"]) expect((await op(a, 1, "owner", { usar: true })).status, a).toBe(404);
     sinCambios(antes);

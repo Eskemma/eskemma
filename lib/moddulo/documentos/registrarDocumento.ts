@@ -14,11 +14,12 @@ import { pareceFirmaPdf } from "./detectar";
 import { ingerir as ingerirReal, lineaDeIngesta, RESULTADOS_INGESTA_BASE, type ResultadoIngesta } from "./ingerir";
 import { nombreClave } from "./nombres";
 import { duenoDeProyecto, puedeSubirDocumentos, rolDeColaborador } from "./permisos";
-import { COLECCION_DOCUMENTOS, COLECCION_RESUMEN, COLECCION_SUBIDAS, DOC_RESUMEN, rutaDefinitiva, rutaSubida, subidaVigente, type SubidaPendiente } from "./subidas";
+import { COLECCION_DOCUMENTOS, COLECCION_ELIMINADOS, COLECCION_RESUMEN, COLECCION_SUBIDAS, DOC_RESUMEN, ESTADO_ELIMINANDO, rutaDefinitiva, rutaSubida, subidaVigente, type SubidaPendiente } from "./subidas";
 import { COLECCION_FRENO, conGolpe, estadoFreno, leerMarcasFreno, segundosParaReintentar, type DocFreno } from "./freno";
 import { decidirVersionConResumen, RESUMEN_VACIO, type ResumenDocumentos } from "./resumen";
 import { Ocupado, semaforoDeInstancia, type Semaforo } from "./semaforo";
 import { TEXTOS_RECHAZO, textoRechazo } from "./textos";
+import { TEXTO_REGISTRAR_ELIMINANDO } from "./textosGestion";
 import { docIdDeHuella, huellaDeBytes, type DocumentoExistente, type EstadoDocumento } from "./versiones";
 
 export interface DepsRegistrar {
@@ -85,6 +86,7 @@ export const RESULTADOS_REGISTRO: readonly string[] = [...new Set<string>([
   "subida_expirada",
   "no_encontrada",
   "archivo_no_subido",
+  "se_esta_eliminando",
   ...Object.keys(TEXTOS_RECHAZO),
 ])];
 export const esResultadoRegistro = (r: string): boolean => RESULTADOS_REGISTRO.includes(r) || /^error:[A-Za-z0-9_]+$/.test(r);
@@ -192,6 +194,15 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
     return cuerpoRechazo(motivo, status);
   };
   const liberarReclamo = () => subRef.update({ estado: "pendiente", leaseHastaMs: null }).catch(() => undefined);
+  /**
+   * 1a-2b (H-V189): el MISMO contenido está en plena eliminación (hay una lápida con ese docId). No se cierra nada: la subida vuelve a `pendiente` y el objeto provisional se conserva,
+   * para que la persona reintente en un momento (cuando la eliminación termine, el contenido se registra como nuevo).
+   */
+  const rechazoPorEliminacion = async (): Promise<Respuesta> => {
+    await liberarReclamo();
+    resultadoLog = "se_esta_eliminando";
+    return { status: 409, body: { error: "se_esta_eliminando", texto: TEXTO_REGISTRAR_ELIMINANDO } };
+  };
 
   try {
     return await semaforo.ejecutar(async (): Promise<Respuesta> => {
@@ -273,7 +284,9 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
         await punto("docid_anotado");
 
         // 6. ¿Ya existe? Entonces no se mueve ni se extrae nada.
-        if ((await docRef(docId).get()).exists) {
+        const existente = await docRef(docId).get();
+        if (existente.exists && (existente.data() as { estado?: string }).estado === ESTADO_ELIMINANDO) return await rechazoPorEliminacion();
+        if (existente.exists) {
           tipoLog = "duplicado";
           await subRef.update({ estado: "consumida", leaseHastaMs: null });
           cerrada = true;
@@ -314,14 +327,20 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
         const nombre = sub0.nombre;
         const clave = nombreClave(nombre);
         const t2 = await d.db.runTransaction(async (tx) => {
-          const [resSnap, igualSnap, mismos] = await Promise.all([
+          const constanciaRef = proyRef.collection(COLECCION_ELIMINADOS).doc(docId);
+          const [resSnap, igualSnap, mismos, constanciaSnap] = await Promise.all([
             tx.get(resumenRef),
             tx.get(docRef(docId)),
             tx.get(proyRef.collection(COLECCION_DOCUMENTOS).where("nombreClave", "==", clave)),
+            tx.get(constanciaRef),
           ]);
+          if (igualSnap.exists && (igualSnap.data() as { estado?: string }).estado === ESTADO_ELIMINANDO) return { tipo: "eliminando" as const };
           if (igualSnap.exists) return { tipo: "duplicado" as const };
           const resumen: ResumenDocumentos = resSnap.exists ? (resSnap.data() as ResumenDocumentos) : RESUMEN_VACIO;
-          const delNombre = (mismos as unknown as { docs: { id: string; data: () => unknown }[] }).docs.map((s) => ({ ...(s.data() as DocumentoGuardado), docId: s.id }));
+          // Las LÁPIDAS (eliminación en curso, 1a-2b) no cuentan para versiones ni topes: ya no están en la lista ni en el resumen.
+          const delNombre = (mismos as unknown as { docs: { id: string; data: () => unknown }[] }).docs
+            .map((s) => ({ ...(s.data() as DocumentoGuardado), docId: s.id }))
+            .filter((x) => (x.estado as string) !== ESTADO_ELIMINANDO);
           const existentes: DocumentoExistente[] = delNombre.map((x) => ({ docId: x.docId, nombreClave: x.nombreClave, estado: x.estado, version: x.version }));
           const decision = decidirVersionConResumen(resumen, existentes, null, { docId, nombreClave: clave });
           if (decision.decision === "rechazo") return { tipo: "rechazo" as const, motivo: decision.motivo };
@@ -335,6 +354,8 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
             estadoIngesta: r.estado, tieneTexto, creadoEnMs: ahora(), creadoPor: p.uid,
           };
           tx.create(docRef(docId), doc);
+          // Si este MISMO contenido se había eliminado, su constancia se borra aquí mismo: nunca un documento vivo y una constancia de «eliminado» a la vez (1a-2b).
+          if (constanciaSnap.exists) tx.delete(constanciaRef);
           for (const x of delNombre) if (x.estado === "vigente") tx.update(docRef(x.docId), { estado: "anterior" });
           tx.set(resumenRef, { visibles: resumen.visibles + (habiaVigente ? 0 : 1), total: resumen.total + 1 });
           tx.update(subRef, { estado: "consumida", leaseHastaMs: null, docId });
@@ -342,6 +363,12 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
         });
         cerrada = true; // T2 ya confirmó (consumida, o decidió duplicado/rechazo): desde aquí un error NO puede devolver la subida a `pendiente`.
         await punto("tx2_hecha");
+
+        if (t2.tipo === "eliminando") {
+          // Apareció una lápida de este contenido entre el paso 6 y T2: T2 no escribió nada, así que la subida sigue reclamada y se libera.
+          cerrada = false;
+          return await rechazoPorEliminacion();
+        }
 
         if (t2.tipo === "rechazo") {
           // NO se borran `original` y `texto.txt` recién escritos: otro intento del MISMO contenido (misma carpeta `{docId}/`) puede haberlos escrito o estar por crear el

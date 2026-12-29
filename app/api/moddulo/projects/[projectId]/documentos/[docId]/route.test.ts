@@ -46,9 +46,9 @@ describe("POST documentos/[docId]", () => {
     const r = await pedir({ accion: "usar", usar: false });
     expect([r.status, (await r.json()).usar]).toEqual([200, false]);
   });
-  it("cuerpo que no es JSON, sin objeto, sin acción o con acción desconocida (incluida eliminar) → 400 solicitud_invalida", async () => {
+  it("cuerpo que no es JSON, sin objeto, sin acción o con acción desconocida → 400 solicitud_invalida (eliminar ya es una acción real desde 1a-2b: ver route.eliminar.test.ts)", async () => {
     sesion("owner");
-    for (const c of ["no es json", "null", {}, { accion: "eliminar" }, { accion: "usar" }]) {
+    for (const c of ["no es json", "null", {}, { accion: "borrar" }, { accion: "usar" }]) {
       const r = await pedir(c);
       expect([r.status, (await r.json()).error], JSON.stringify(c)).toEqual([400, "solicitud_invalida"]);
     }

@@ -3,7 +3,7 @@
 // traducen {status, body}; todo lo externo (Firestore, reloj, registro) entra por `deps`, así que se prueba sin red.
 //
 // SOLO Firestore: ninguna operación lee archivos, lanza el lector de PDF, llama a un modelo ni toca Storage o el freno (una prueba estática lo vigila). Eliminar definitivamente es
-// de 1a-2b y NO está aquí (una acción desconocida es 400).
+// de 1a-2b y vive en `eliminarDocumento.ts` (aquí una acción desconocida es 400; esta capa solo reconoce las lápidas para negarse con 409 `se_esta_eliminando`).
 //
 // UNA transacción por operación: lee el documento destino, los del MISMO nombre-clave y el resumen; escribe los documentos que cambian y el resumen EN LA MISMA transacción.
 // Firestore reintenta si algo de lo leído cambió, así que dos operaciones (o una y `registrar`) sobre el mismo nombre o el mismo resumen se serializan. Repetir una operación
@@ -12,7 +12,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { TOPES_PROYECTO } from "./constantes";
 import { puedeGestionarDocumentos, puedeVerDocumentos, rolDeColaborador } from "./permisos";
 import { RESUMEN_VACIO, type ResumenDocumentos } from "./resumen";
-import { COLECCION_DOCUMENTOS, COLECCION_RESUMEN, DOC_RESUMEN } from "./subidas";
+import { COLECCION_DOCUMENTOS, COLECCION_RESUMEN, DOC_RESUMEN, ESTADO_ELIMINANDO } from "./subidas";
 import { ETIQUETAS_ESTADO, TEXTO_AVISO_NO_USAR, textoGestion } from "./textosGestion";
 import type { EstadoDocumento } from "./versiones";
 
@@ -177,7 +177,8 @@ export async function gestionarDocumento(p: PeticionGestion, d: DepsGestion): Pr
       const destinoSnap = await tx.get(docs.doc(docId));
       if (!destinoSnap.exists) return falla("documento_no_encontrado", 404);
       const destino = { ...(destinoSnap.data() as Doc), docId };
-      // Una lápida u otro estado que esta capa no maneja se trata como inexistente.
+      // Una lápida (eliminación en curso, 1a-2b) no admite ninguna de estas operaciones; otro estado que esta capa no maneja se trata como inexistente.
+      if ((destino.estado as string) === ESTADO_ELIMINANDO) return falla("se_esta_eliminando", 409);
       if (!ESTADOS_VISIBLES.has(destino.estado)) return falla("documento_no_encontrado", 404);
       const mismosSnap = await tx.get(docs.where("nombreClave", "==", destino.nombreClave) as never);
       const mismos = (mismosSnap as unknown as { docs: { id: string; data: () => unknown }[] }).docs

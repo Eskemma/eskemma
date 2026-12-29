@@ -7,6 +7,11 @@ export const TEXTOS_GESTION = {
   documento_no_encontrado: "No encontramos ese documento.",
   solo_vigente: "Solo la versión actual de un documento se puede marcar para usar o no usar.",
   lista_llena: "La lista ya tiene 40 documentos. Quita alguno para poder restaurar o poner este como actual.",
+  // 1a-2b (eliminar definitivamente).
+  falta_confirmar: "Para eliminar de verdad confirma la acción. Se borrarán el documento, sus versiones y sus archivos y no se podrá recuperar.",
+  solo_duenio: "Solo la persona dueña del proyecto puede eliminar un documento de forma definitiva.",
+  se_esta_eliminando: "Este documento se está eliminando. Inténtalo en un momento.",
+  eliminacion_incompleta: "Empezamos a eliminar el documento, pero no pudimos terminar. Vuelve a intentarlo para completarlo.",
   error_interno: "No pudimos CONFIRMAR el cambio. Recarga la lista para ver cómo quedó.",
   // Resultados correctos (`ya` = no hizo falta cambiar nada).
   usar_si: "Este documento se usará en los análisis.",
@@ -18,6 +23,8 @@ export const TEXTOS_GESTION = {
   ya_en_lista: "Ese documento ya estaba en la lista.",
   ahora_actual: "Esta versión ahora es la actual.",
   ya_actual: "Esta versión ya es la actual.",
+  eliminado: "Eliminamos el documento y todas sus versiones. Solo queda constancia de su nombre.",
+  eliminado_terminado: "Terminamos de eliminar el documento.",
 } as const;
 export type CodigoGestion = keyof typeof TEXTOS_GESTION;
 
@@ -27,3 +34,6 @@ export const textoGestion = (codigo: string): string =>
 /** Aviso fijo de la lista y etiquetas de estado que se muestran junto a cada documento. */
 export const TEXTO_AVISO_NO_USAR = "Un documento marcado «no usar» se queda aquí, pero ningún análisis lo lee.";
 export const ETIQUETAS_ESTADO = { listo: "Listo", solo_imagen: "Solo imagen: aún no se puede leer", no_usar: "No se usa", quitado: "Quitado", anterior: "Versión anterior" } as const;
+
+/** Lo que contesta `registrar` cuando el mismo contenido está en plena eliminación (1a-2b). */
+export const TEXTO_REGISTRAR_ELIMINANDO = "Ese documento se está eliminando. Inténtalo en un momento.";

@@ -14,9 +14,10 @@ export interface ResumenDocumentos {
 export const RESUMEN_VACIO: ResumenDocumentos = { visibles: 0, total: 0 };
 
 /** INVARIANTE (H-V165): el resumen siempre debe ser igual a esto, calculado desde la subcolección. Las pruebas lo comparan tras cada operación. */
-export const resumenDeDocumentos = (docs: ReadonlyArray<Pick<DocumentoExistente, "estado">>): ResumenDocumentos => ({
+// 1a-2b: una LÁPIDA (`eliminando`) ya no cuenta: desde que se escribe, el resumen baja y el documento desaparece de la lista.
+export const resumenDeDocumentos = (docs: ReadonlyArray<{ estado: string }>): ResumenDocumentos => ({
   visibles: docs.filter((d) => d.estado === "vigente").length,
-  total: docs.length,
+  total: docs.filter((d) => d.estado !== "eliminando").length,
 });
 
 type Topes = { visibles: number; versionesPorNombre: number; total: number };

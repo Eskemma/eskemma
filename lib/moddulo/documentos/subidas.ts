@@ -8,6 +8,9 @@ export const COLECCION_SUBIDAS = "documentosSubidas";
 export const COLECCION_DOCUMENTOS = "documentos";
 export const COLECCION_RESUMEN = "documentosResumen";
 export const DOC_RESUMEN = "actual";
+/** 1a-2b: constancia de lo eliminado (`documentosEliminados/{docId}`: nombre, versión y fecha; sin contenido ni autor) y estado de la LÁPIDA de una eliminación en curso. */
+export const COLECCION_ELIMINADOS = "documentosEliminados";
+export const ESTADO_ELIMINANDO = "eliminando";
 
 /** `pendiente` → `registrando` (lease) → `consumida` | `rechazada`. Los tiempos son milisegundos desde 1970 (comparables en una consulta). */
 export type EstadoSubida = "pendiente" | "registrando" | "consumida" | "rechazada";
