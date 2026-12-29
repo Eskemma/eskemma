@@ -20,3 +20,8 @@ export function duenoDeProyecto(proyecto: { collaborators?: unknown; userId?: un
 }
 
 export const puedeSubirDocumentos = (rol: CollaboratorRole | null | undefined): boolean => rol === "owner" || rol === "co-consultant";
+
+/** Ver la lista de documentos (1a-2a): dueño, co-consultor y analista; el cliente no. */
+export const puedeVerDocumentos = (rol: CollaboratorRole | null | undefined): boolean => rol === "owner" || rol === "co-consultant" || rol === "analyst";
+/** Usar/no usar, quitar, restaurar y poner como actual (1a-2a): las mismas personas que pueden subir. */
+export const puedeGestionarDocumentos = puedeSubirDocumentos;
