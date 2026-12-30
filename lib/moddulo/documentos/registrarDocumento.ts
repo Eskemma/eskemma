@@ -12,6 +12,7 @@ import { BYTES_INICIO_OBJETO, BYTES_MAX, LEASE_REGISTRO_MS, PDF_HABILITADO } fro
 import type { AlmacenDocumentos } from "./almacen";
 import { pareceFirmaPdf } from "./detectar";
 import { ingerir as ingerirReal, lineaDeIngesta, RESULTADOS_INGESTA_BASE, type ResultadoIngesta } from "./ingerir";
+import { esNombreMarkdown, tipoContenidoOriginal } from "./formatos";
 import { nombreClave } from "./nombres";
 import { duenoDeProyecto, puedeSubirDocumentos, rolDeColaborador } from "./permisos";
 import { COLECCION_DOCUMENTOS, COLECCION_ELIMINADOS, COLECCION_RESUMEN, COLECCION_SUBIDAS, DOC_RESUMEN, ESTADO_ELIMINANDO, rutaDefinitiva, rutaSubida, subidaVigente, type SubidaPendiente } from "./subidas";
@@ -298,6 +299,7 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
         // 7. Ingesta (el turno ya está tomado: no se espera dos veces).
         const r: ResultadoIngesta = await ingerir(bytes, {
           semaforo: "ya_tomado",
+          markdown: esNombreMarkdown(sub0.nombre),
           rssMB,
           registrar: (l) => {
             ingerirLogueo = true;
@@ -317,7 +319,7 @@ export async function registrarSubida(p: Peticion, d: DepsRegistrar): Promise<Re
         // 8. Escribe `original` y `texto.txt` desde ESTOS bytes (ifGenerationMatch: 0: no pisa nada).
         const rOriginal = rutaDefinitiva(dueno, p.proyectoId, docId, "original");
         const rTexto = rutaDefinitiva(dueno, p.proyectoId, docId, "texto.txt");
-        await d.almacen.guardarSiNoExiste(rOriginal, bytes);
+        await d.almacen.guardarSiNoExiste(rOriginal, bytes, tipoContenidoOriginal(sub0.nombre, r.tipo));
         await punto("original_escrito");
         const tieneTexto = r.estado === "listo";
         if (tieneTexto) await d.almacen.guardarSiNoExiste(rTexto, Buffer.from(r.texto, "utf8"));

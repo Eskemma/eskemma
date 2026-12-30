@@ -48,7 +48,7 @@ export default function DialogoSalida({ textos, onSeguir, onSalir }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black-eske/50 p-4">
-      <div role="alertdialog" aria-modal="true" aria-describedby={idMensaje} className="w-full max-w-md rounded-2xl bg-white-eske p-6 shadow-2xl dark:bg-[#18324A]">
+      <div role="alertdialog" aria-modal="true" aria-labelledby={idMensaje} className="w-full max-w-md rounded-2xl bg-white-eske p-6 shadow-2xl dark:bg-[#18324A]">
         <p id={idMensaje} className={`text-base ${TEXTO_PRINCIPAL}`}>{textos.mensaje}</p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button ref={salirRef} type="button" onClick={onSalir} className={BOTON_44}>{textos.salir}</button>

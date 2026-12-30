@@ -20,9 +20,8 @@ export const HOLGURA_CONTEO = 1024;
 export const TEXTO_BYTES_MAX = 4 * CAPACIDAD_CARACTERES;
 /** Peso máximo de un archivo (provisional). */
 export const BYTES_MAX = 50 * MB;
-/** Extensiones que la pantalla ofrece al elegir archivos (docs-1b-B). Solo una AYUDA del selector: el servidor decide por el CONTENIDO, nunca por la extensión. */
-export const EXTENSIONES_ADMITIDAS = [".pdf", ".docx", ".xlsx", ".txt", ".csv"] as const;
-export const ACCEPT_DOCUMENTOS = EXTENSIONES_ADMITIDAS.join(",");
+/** La lista de formatos (extensiones del selector, `accept`) vive en `formatos.ts` (B3b): una sola fuente. Se reexportan aquí por compatibilidad. */
+export { ACCEPT_DOCUMENTOS, EXTENSIONES_ADMITIDAS } from "./formatos";
 /** Escaneos (PDF sin texto): páginas máximas hasta el corte de visión (provisional). */
 export const ESCANEO_PAGINAS_MAX = 20;
 /** Un PDF con menos caracteres que esto se considera escaneo. */

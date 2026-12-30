@@ -17,7 +17,7 @@ export interface AlmacenDocumentos {
   /** Descarga ENTERA de esa generación; falla si el objeto cambió. */
   descargar(ruta: string, generation: string): Promise<Buffer>;
   /** Crea el objeto SOLO si no existe (`ifGenerationMatch: 0`): «existia» si ya estaba (la precondición falló), nunca lo pisa. */
-  guardarSiNoExiste(ruta: string, bytes: Buffer): Promise<"creado" | "existia">;
+  guardarSiNoExiste(ruta: string, bytes: Buffer, contentType?: string): Promise<"creado" | "existia">;
   /** Borra (no falla si ya no existe). */
   borrar(ruta: string): Promise<void>;
   /** Lista objetos bajo un prefijo, a lo más `max` (una sola página). */
@@ -46,9 +46,9 @@ export function almacenStorage(bucket: () => Bucket): AlmacenDocumentos {
       const [b] = await bucket().file(ruta, { generation: Number(generation) }).download();
       return b;
     },
-    async guardarSiNoExiste(ruta, bytes) {
+    async guardarSiNoExiste(ruta, bytes, contentType = "application/octet-stream") {
       try {
-        await bucket().file(ruta).save(bytes, { resumable: false, preconditionOpts: { ifGenerationMatch: 0 }, contentType: "application/octet-stream" });
+        await bucket().file(ruta).save(bytes, { resumable: false, preconditionOpts: { ifGenerationMatch: 0 }, contentType });
         return "creado";
       } catch (e) {
         if (codigoDe(e) === 412) return "existia";

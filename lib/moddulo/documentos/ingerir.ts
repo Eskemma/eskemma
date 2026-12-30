@@ -36,6 +36,8 @@ export interface DepsIngesta {
    * camino en proceso para PDF (H-V161): inyectar otra función solo sirve para las pruebas.
    */
   leerPdf?: (bytes: Buffer) => Promise<ResultadoPdfAislado>;
+  /** El archivo se llama «.md»: si su CONTENIDO es texto, se lee como Markdown (fiel, sin recortar). El contenido manda: un PDF o un binario con nombre «.md» NO se lee como Markdown. */
+  markdown?: boolean;
 }
 
 export type ResultadoIngesta =
@@ -116,7 +118,7 @@ export async function ingerir(bytes: Buffer, deps: DepsIngesta = {}): Promise<Re
       if (det.tipo === "pdf") return (deps.leerPdf ?? ((b) => leerPdfAislado(b)))(bytes);
       if (det.tipo === "docx") return extraerDocx(bytes, det.zip!, { guardia });
       if (det.tipo === "xlsx") return extraerXlsx(bytes, det.zip!, { guardia });
-      return extraerTexto(bytes, det.texto!);
+      return extraerTexto(bytes, det.texto!, { markdown: deps.markdown === true });
     });
     if (!r.ok) {
       resultadoLog = r.motivo;

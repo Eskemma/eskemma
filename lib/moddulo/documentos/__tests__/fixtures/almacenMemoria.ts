@@ -11,6 +11,8 @@ export interface ObjetoMemoria {
 export function crearAlmacenMemoria(reloj: () => number = () => Date.now()) {
   let objs = new Map<string, ObjetoMemoria>();
   let siguienteGen = 1000;
+  /** Tipo de contenido con el que se guardó cada objeto (solo si quien guardó lo indicó). */
+  const tiposContenido = new Map<string, string>();
   const llamadas = { descargar: 0, leerInicio: [] as number[], guardar: [] as string[], borrar: [] as string[] };
   const fallos: { guardar?: (ruta: string) => boolean; descargar?: () => boolean; borrar?: (ruta: string) => boolean; metadatos?: () => boolean } = {};
   const almacen: AlmacenDocumentos = {
@@ -32,8 +34,9 @@ export function crearAlmacenMemoria(reloj: () => number = () => Date.now()) {
       if (!o || String(o.generation) !== generation) throw Object.assign(new Error("generación distinta"), { name: "GeneracionCambio" });
       return Buffer.from(o.bytes);
     },
-    async guardarSiNoExiste(ruta, bytes) {
+    async guardarSiNoExiste(ruta, bytes, contentType) {
       llamadas.guardar.push(ruta);
+      if (contentType !== undefined) tiposContenido.set(ruta, contentType);
       if (fallos.guardar?.(ruta)) throw Object.assign(new Error("fallo al guardar nombre.pdf"), { name: "ErrorDeAlmacen" });
       if (objs.has(ruta)) return "existia";
       objs.set(ruta, { bytes: Buffer.from(bytes), generation: siguienteGen++, creadoMs: reloj() });
@@ -55,6 +58,7 @@ export function crearAlmacenMemoria(reloj: () => number = () => Date.now()) {
     poner(ruta: string, bytes: Buffer, creadoMs = reloj()) {
       objs.set(ruta, { bytes: Buffer.from(bytes), generation: siguienteGen++, creadoMs });
     },
+    tipoContenido: (ruta: string) => tiposContenido.get(ruta),
     existe: (ruta: string) => objs.has(ruta),
     leer: (ruta: string) => objs.get(ruta)?.bytes,
     rutas: () => [...objs.keys()].sort(),

@@ -2,11 +2,12 @@
 // Textos en español cotidiano de CADA rechazo y aviso de la ingesta de documentos (1a-0b). Puro: se puede importar desde el cliente.
 // TODOS PROVISIONALES hasta que Raúl los apruebe. Reglas: sin jerga, sin códigos ni nombres de archivo, y siempre dicen qué puede hacer la persona.
 // La prueba `textos.test.ts` exige un texto para CADA código que producen los lectores (rechazos) y para cada código de aviso.
+import { FORMATOS_LARGOS } from "./formatos";
 import type { AvisoCodigo } from "./tipos";
 
 const DANADO = "El archivo parece estar dañado y no se pudo abrir. Prueba a guardarlo de nuevo desde el programa donde lo creaste y vuelve a subirlo.";
 const COMPLEJO = "El archivo es demasiado grande o complejo para leerlo. Prueba a guardarlo de nuevo, o súbelo dividido en partes más pequeñas.";
-const NO_ADMITIDO = "Este tipo de archivo no se puede leer. Puedes subir PDF, Word (.docx), Excel (.xlsx), texto (.txt) o CSV.";
+const NO_ADMITIDO = `Este tipo de archivo no se puede leer. Puedes subir ${FORMATOS_LARGOS}.`;
 
 /** Rechazos: el archivo NO se guardó. */
 export const TEXTOS_RECHAZO = {
@@ -41,7 +42,7 @@ export const TEXTOS_RECHAZO = {
   sin_texto: "No se encontró texto en el archivo.",
   escaneo_largo: "Este PDF parece un escaneo (son imágenes de páginas, sin texto) y tiene más de 20 páginas, así que todavía no se puede leer. Sube una versión con texto o divídelo en partes de hasta 20 páginas.",
   pdf_excede_limites: "No pudimos leer este PDF: es demasiado pesado o complejo para procesarlo con seguridad. Prueba a guardarlo de nuevo desde su programa original, exportarlo como PDF optimizado o dividirlo en partes más pequeñas.",
-  pdf_pausado: "Por ahora no podemos leer más PDF de tu cuenta: varios de los últimos no se pudieron procesar. Vuelve a intentarlo más tarde o sube el documento en Word, Excel o texto.",
+  pdf_pausado: "Por ahora no se pueden subir más PDF desde tu cuenta: varios de los últimos no se pudieron procesar. Vuelve a intentarlo más tarde o sube el documento en Word, Excel o texto.", // aprobado por Raúl (26-12-30, B3b)
   // Respuesta (410), NO motivo guardado: la subida ya había quedado rechazada por `pdf_pausado` y la pausa ya terminó. PROVISIONAL (aprobado por Raúl, 26-12-27).
   pdf_pausa_terminada: "Ya puedes volver a intentarlo. Sube el archivo otra vez.",
   pdf_danado: "El archivo no es un PDF válido o está dañado. Guárdalo de nuevo como PDF desde el programa donde lo creaste y vuelve a subirlo.",

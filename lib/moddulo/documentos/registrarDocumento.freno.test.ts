@@ -165,7 +165,7 @@ describe("freno por persona: con 3 golpes en 24 h, `registrar` NO lanza el hijo 
     expect(esResultadoRegistro("pdf_pausado")).toBe(true);
   });
   it("el texto de pdf_pausado es el aprobado (provisional) y no suena a acusación", () => {
-    expect(textoRechazo("pdf_pausado")).toBe("Por ahora no podemos leer más PDF de tu cuenta: varios de los últimos no se pudieron procesar. Vuelve a intentarlo más tarde o sube el documento en Word, Excel o texto.");
+    expect(textoRechazo("pdf_pausado")).toBe("Por ahora no se pueden subir más PDF desde tu cuenta: varios de los últimos no se pudieron procesar. Vuelve a intentarlo más tarde o sube el documento en Word, Excel o texto.");
     expect(textoRechazo("pdf_pausado")).not.toMatch(/ataque|abuso|culpa|infracci|sospech|prohib|bloquead/i);
   });
   it("un reintento sobre esa misma subida contesta 429 de nuevo (con el Retry-After vigente), sin lanzar nada", async () => {

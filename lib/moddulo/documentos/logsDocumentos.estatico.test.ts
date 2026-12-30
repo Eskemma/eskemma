@@ -84,45 +84,64 @@ describe("registros [documentos]", () => {
     expect([...halladas].filter((x) => !PERMITIDAS.has(x)).sort(), "interpolación NUEVA sin revisar").toEqual([]);
     expect([...PERMITIDAS].filter((x) => !halladas.has(x)).sort(), "entrada de la lista que ya no existe").toEqual([]);
   });
+  // docs-1b-B3b (0.3): se revisa TODA llamada `console.log|warn|error|info|debug(...)` de la zona (antes solo las que llevaban «[documentos]» o un único identificador). Se recogen TODAS las que incumplen y se
+  // reportan juntas (archivo:línea, sin contenido). Se ignoran las menciones dentro de comentarios.
+  const ZONAS = ["lib/moddulo/documentos", "app/api/moddulo/projects/[projectId]/documentos", "app/moddulo/proyecto/[projectId]/documentos", "app/components/shared/documentos", "lib/documentos-cliente"];
+  /** Llamadas `console.*` de un texto: argumentos de primer nivel y si concatena con «+». */
+  function llamadasConsola(src: string): Array<{ linea: number; args: number; plus: boolean }> {
+    const salida: Array<{ linea: number; args: number; plus: boolean }> = [];
+    for (let i = src.indexOf("console."); i !== -1; i = src.indexOf("console.", i + 8)) {
+      const inicioLinea = src.lastIndexOf("\n", i) + 1;
+      if (src.slice(inicioLinea, i).includes("//") || /^\s*(\*|\/\*)/.test(src.slice(inicioLinea, i))) continue;
+      const m = /^console\.(log|warn|error|info|debug)\(/.exec(src.slice(i, i + 20));
+      if (!m) continue;
+      let nivel = 1;
+      let j = i + m[0].length;
+      let comas = 0;
+      let plus = false;
+      let comilla = "";
+      let hayAlgo = false;
+      for (; j < src.length && nivel > 0; j++) {
+        const c = src[j];
+        if (comilla) {
+          if (c === "\\") j++;
+          else if (comilla === "`" && c === "$" && src[j + 1] === "{") {
+            let n = 1;
+            j += 2;
+            while (j < src.length && n > 0) n += src[j] === "{" ? 1 : src[j] === "}" ? -1 : 0, j++;
+            j--;
+          } else if (c === comilla) comilla = "";
+        } else if (c === '"' || c === "'" || c === "`") {
+          comilla = c;
+          hayAlgo = true;
+        } else if (c === "(" || c === "[" || c === "{") nivel++;
+        else if (c === ")" || c === "]" || c === "}") nivel--;
+        else if (nivel === 1 && c === ",") comas++;
+        else if (nivel === 1 && c === "+") plus = true;
+        else if (nivel >= 1 && !/\s/.test(c)) hayAlgo = true;
+      }
+      const conComaFinal = /,\s*\)$/.test(src.slice(i, j).trim());
+      salida.push({ linea: src.slice(0, i).split("\n").length, args: hayAlgo ? comas - (conComaFinal ? 1 : 0) + 1 : 0, plus });
+    }
+    return salida;
+  }
+  it("el revisor de llamadas console.* detecta un segundo argumento, una concatenación con «+» y las ignora dentro de comentarios (prueba del propio revisor)", () => {
+    expect(llamadasConsola('console.warn("a", nombre);')).toEqual([{ linea: 1, args: 2, plus: false }]);
+    expect(llamadasConsola('console.error("a" + nombre);')).toEqual([{ linea: 1, args: 1, plus: true }]);
+    expect(llamadasConsola("console.error(`x ${a.b(1, 2)}`);")).toEqual([{ linea: 1, args: 1, plus: false }]);
+    expect(llamadasConsola("// console.log(a, b)\n  * console.log(a, b)")).toEqual([]);
+  });
   it("ninguna llamada a console.* de la zona de documentos lleva más de un argumento ni concatena texto con «+» (un segundo argumento podría ser un nombre, una ruta o un id)", () => {
-    const zonas = ["lib/moddulo/documentos", "app/api/moddulo/projects/[projectId]/documentos", "app/moddulo/proyecto/[projectId]/documentos", "app/components/shared/documentos", "lib/documentos-cliente"];
     let revisadas = 0;
+    const incumplen: string[] = [];
     for (const f of [...archivos("app"), ...archivos("lib")]) {
-      if (!zonas.some((z) => f.split("\\").join("/").startsWith(z))) continue;
-      const src = readFileSync(f, "utf8");
-      for (let i = src.indexOf("console."); i !== -1; i = src.indexOf("console.", i + 8)) {
-        const abre = src.indexOf("(", i);
-        if (abre === -1) break;
-        // Argumentos de primer nivel: se recorre con cuidado de plantillas, comillas y paréntesis anidados.
-        let nivel = 1;
-        let j = abre + 1;
-        let comas = 0;
-        let plus = false;
-        let comilla = "";
-        for (; j < src.length && nivel > 0; j++) {
-          const c = src[j];
-          if (comilla) {
-            if (c === "\\") j++;
-            else if (comilla === "`" && c === "$" && src[j + 1] === "{") {
-              let n = 1;
-              j += 2;
-              while (j < src.length && n > 0) n += src[j] === "{" ? 1 : src[j] === "}" ? -1 : 0, j++;
-              j--;
-            } else if (c === comilla) comilla = "";
-          } else if (c === '"' || c === "'" || c === "`") comilla = c;
-          else if (c === "(" || c === "[" || c === "{") nivel++;
-          else if (c === ")" || c === "]" || c === "}") nivel--;
-          else if (nivel === 1 && c === ",") comas++;
-          else if (nivel === 1 && c === "+") plus = true;
-        }
-        const llamada = src.slice(i, j);
-        if (!/\[documentos\]/.test(llamada) && !/^console\.\w+\(\s*\w+\s*\)/.test(llamada)) continue;
+      if (!ZONAS.some((z) => f.split("\\").join("/").startsWith(z))) continue;
+      for (const l of llamadasConsola(readFileSync(f, "utf8"))) {
         revisadas++;
-        const conComaFinal = /,\s*\)$/.test(llamada.trim());
-        expect(comas - (conComaFinal ? 1 : 0), `${f}: ${llamada.slice(0, 80)}`).toBe(0);
-        expect(plus, `${f}: ${llamada.slice(0, 80)}`).toBe(false);
+        if (l.args > 1 || l.plus) incumplen.push(`${f.split("\\").join("/")}:${l.linea}`);
       }
     }
+    expect(incumplen, "llamadas con más de un argumento o con «+»").toEqual([]);
     expect(revisadas).toBeGreaterThan(5);
   });
   it("la línea de ingesta con CADA resultado del vocabulario cerrado no contiene nombres de muestra, ids ni «subidas/»", () => {

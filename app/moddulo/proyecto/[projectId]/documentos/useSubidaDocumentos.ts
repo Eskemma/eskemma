@@ -11,11 +11,11 @@ import { nombreParaMostrar } from "@/lib/moddulo/documentos/nombres";
 import { vistaDeSubida } from "@/lib/documentos-cliente/vistaSubida";
 import { hayTrabajoPendiente } from "@/lib/documentos-cliente/cola";
 import type { RespuestaLista } from "@/lib/documentos-cliente/tipos";
-import { ACCEPT_DOCUMENTOS } from "@/lib/moddulo/documentos/constantes";
+import { ACCEPT_DOCUMENTOS, FORMATOS_CORTOS } from "@/lib/moddulo/documentos/formatos";
 import { crearAdaptadorModdulo } from "./adaptadorSubida";
 import { textoServidor } from "./textoServidor";
 
-const FORMATOS = "PDF, Word, Excel, texto o CSV";
+const FORMATOS = FORMATOS_CORTOS;
 
 export function useSubidaDocumentos(projectId: string, lista: RespuestaLista | null, recargar: () => Promise<number | null>, adaptadorExterno?: AdaptadorSubida<File>) {
   const adaptador = useMemo(() => adaptadorExterno ?? crearAdaptadorModdulo(projectId), [adaptadorExterno, projectId]);

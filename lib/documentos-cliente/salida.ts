@@ -44,3 +44,21 @@ export function rutaDeDestino(href: string | null, actual: UbicacionActual): str
     return null;
   }
 }
+
+/**
+ * docs-1b-B3b (0.1) — Tras «Salir y cancelar» por un ENLACE, se vuelve a disparar el clic original sobre ese mismo enlace (con la marca `omitir` encendida solo durante ese clic, para que el aviso no lo intercepte
+ * otra vez): así corren TODOS sus manejadores (cerrar el menú lateral, precarga y navegación de Next, recarga completa si es un `<a>` normal). Si el enlace ya no está en la página, se usa la alternativa
+ * (navegar por ruta). La marca se apaga SIEMPRE, aunque el clic lance.
+ */
+export function reintentarClicEnlace(enlace: { isConnected: boolean; click: () => void }, omitir: { valor: boolean }, alternativa: () => void): void {
+  if (!enlace.isConnected) {
+    alternativa();
+    return;
+  }
+  omitir.valor = true;
+  try {
+    enlace.click();
+  } finally {
+    omitir.valor = false;
+  }
+}

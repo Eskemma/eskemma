@@ -168,7 +168,7 @@ describe("aviso al salir y «Volver»", () => {
     expect(a).toMatch(/removeEventListener\("click", alHacerClic, true\)/);
     expect(a).toMatch(/debeAvisarAlSalir\(/);
     // B3: el clic se cancela del todo (no llega al enlace de Next) y se abre el diálogo propio; «Salir y cancelar» navega con el router.
-    expect(a).toMatch(/e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*setPendiente\(\{ ejecutar: \(\) => navegar\(ruta\) \}\)/);
+    expect(a).toMatch(/e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*setPendiente\(\{ ejecutar: \(\) => reintentarClicEnlace\(a, omitir\.current, \(\) => navegar\(ruta\)\) \}\)/);
   });
   it("«Volver» pregunta antes si hay trabajo y usa el destino calculado (atrás solo dentro del proyecto; si no, a la primera fase)", () => {
     const p = sinComentarios(leer(PAGINA));
