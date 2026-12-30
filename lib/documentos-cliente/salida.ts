@@ -62,3 +62,41 @@ export function reintentarClicEnlace(enlace: { isConnected: boolean; click: () =
     omitir.valor = false;
   }
 }
+
+/** Cuánto dura, como máximo, la confirmación de salida si la navegación no llega a ocurrir (ver `crearConfirmacionSalida`). */
+export const MS_CONFIRMACION_SALIDA = 2000;
+
+/**
+ * docs-1b-B3c — «La persona ya confirmó salir en NUESTRO diálogo»: mientras esté activa, el aviso nativo del navegador (`beforeunload`) NO debe salir otra vez. `click()` solo pone la navegación en cola:
+ * `beforeunload` se dispara DESPUÉS de que `reintentarClicEnlace` terminó y apagó su marca, así que la marca del clic no sirve para esto. Se enciende con `confirmar()`; se apaga con `reiniciar()` («Seguir
+ * subiendo», Escape, reabrir el diálogo) o sola a los `ms` (si la navegación nunca ocurre, p. ej. otro manejador la cancela, el aviso nativo vuelve a proteger las subidas que siguen en curso). `beforeunload`
+ * se dispara al INICIAR la navegación, mucho antes de 2 s. El temporizador se inyecta para poder probarlo sin esperar.
+ */
+export function crearConfirmacionSalida(
+  programar: (f: () => void, ms: number) => unknown = (f, ms) => setTimeout(f, ms),
+  cancelar: (h: unknown) => void = (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  ms: number = MS_CONFIRMACION_SALIDA,
+) {
+  let activa = false;
+  let temporizador: unknown = null;
+  const limpiar = () => {
+    if (temporizador !== null) cancelar(temporizador);
+    temporizador = null;
+  };
+  return {
+    confirmar() {
+      limpiar();
+      activa = true;
+      temporizador = programar(() => {
+        activa = false;
+        temporizador = null;
+      }, ms);
+    },
+    reiniciar() {
+      limpiar();
+      activa = false;
+    },
+    /** ¿Ya confirmó salir? Si es así, `beforeunload` no debe avisar. */
+    activa: () => activa,
+  };
+}

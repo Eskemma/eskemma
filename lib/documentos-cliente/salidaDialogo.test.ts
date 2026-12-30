@@ -69,8 +69,8 @@ describe("diálogo propio: ya no hay window.confirm/alert/prompt en la pantalla"
   it("el hook abre el diálogo en un clic interno (sin navegar) y mantiene beforeunload; sin trabajo se cierra", () => {
     const a = sinComentarios(leer(AVISO));
     expect(a).toMatch(/addEventListener\("beforeunload"/);
-    expect(a).toMatch(/if \(!activo\) setPendiente\(null\)/);
-    expect(a).toMatch(/if \(!activo\) ejecutar\(\);\s*else setPendiente\(\{ ejecutar \}\)/);
+    expect(a).toMatch(/if \(!activo\) \{\s*setPendiente\(null\);\s*confirmacion\.reiniciar\(\);/);
+    expect(a).toMatch(/if \(!activo\) ejecutar\(\);\s*else \{\s*confirmacion\.reiniciar\(\);\s*setPendiente\(\{ ejecutar \}\);/);
   });
   it("la página usa el diálogo para «Volver» y para los enlaces, con los tres textos", () => {
     const p = sinComentarios(leer(PAGINA));

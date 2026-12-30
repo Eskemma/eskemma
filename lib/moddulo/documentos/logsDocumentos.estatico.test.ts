@@ -87,12 +87,26 @@ describe("registros [documentos]", () => {
   // docs-1b-B3b (0.3): se revisa TODA llamada `console.log|warn|error|info|debug(...)` de la zona (antes solo las que llevaban «[documentos]» o un único identificador). Se recogen TODAS las que incumplen y se
   // reportan juntas (archivo:línea, sin contenido). Se ignoran las menciones dentro de comentarios.
   const ZONAS = ["lib/moddulo/documentos", "app/api/moddulo/projects/[projectId]/documentos", "app/moddulo/proyecto/[projectId]/documentos", "app/components/shared/documentos", "lib/documentos-cliente"];
+  /** ¿Lo que hay ANTES de la llamada, en su misma línea, es un comentario REAL? («//» fuera de comillas, o una línea que empieza con «*» o «/*»). Un «//» dentro de una cadena (p. ej. «http://») NO lo es. */
+  function hayComentarioAntes(prefijo: string): boolean {
+    if (/^\s*(\*|\/\*)/.test(prefijo)) return true;
+    let comilla = "";
+    for (let k = 0; k < prefijo.length; k++) {
+      const c = prefijo[k];
+      if (comilla) {
+        if (c === "\\") k++;
+        else if (c === comilla) comilla = "";
+      } else if (c === '"' || c === "'" || c === "`") comilla = c;
+      else if (c === "/" && prefijo[k + 1] === "/") return true;
+    }
+    return false;
+  }
   /** Llamadas `console.*` de un texto: argumentos de primer nivel y si concatena con «+». */
   function llamadasConsola(src: string): Array<{ linea: number; args: number; plus: boolean }> {
     const salida: Array<{ linea: number; args: number; plus: boolean }> = [];
     for (let i = src.indexOf("console."); i !== -1; i = src.indexOf("console.", i + 8)) {
       const inicioLinea = src.lastIndexOf("\n", i) + 1;
-      if (src.slice(inicioLinea, i).includes("//") || /^\s*(\*|\/\*)/.test(src.slice(inicioLinea, i))) continue;
+      if (hayComentarioAntes(src.slice(inicioLinea, i))) continue;
       const m = /^console\.(log|warn|error|info|debug)\(/.exec(src.slice(i, i + 20));
       if (!m) continue;
       let nivel = 1;
@@ -130,6 +144,10 @@ describe("registros [documentos]", () => {
     expect(llamadasConsola('console.error("a" + nombre);')).toEqual([{ linea: 1, args: 1, plus: true }]);
     expect(llamadasConsola("console.error(`x ${a.b(1, 2)}`);")).toEqual([{ linea: 1, args: 1, plus: false }]);
     expect(llamadasConsola("// console.log(a, b)\n  * console.log(a, b)")).toEqual([]);
+    // B3c: un «//» dentro de una cadena NO es un comentario: la llamada que viene después SÍ se revisa; uno real, antes o después de código, sí se ignora.
+    expect(llamadasConsola('const u = "http://x"; console.warn("a", nombre);')).toEqual([{ linea: 1, args: 2, plus: false }]);
+    expect(llamadasConsola("const u = `https://x`; console.error(a, b);")).toEqual([{ linea: 1, args: 2, plus: false }]);
+    expect(llamadasConsola("const x = 1; // console.log(a, b)")).toEqual([]);
   });
   it("ninguna llamada a console.* de la zona de documentos lleva más de un argumento ni concatena texto con «+» (un segundo argumento podría ser un nombre, una ruta o un id)", () => {
     let revisadas = 0;
