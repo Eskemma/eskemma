@@ -32,3 +32,15 @@ export function debeAvisarAlSalir(c: ClicEnlace, actual: UbicacionActual): boole
   if (u.protocol !== "http:" && u.protocol !== "https:") return false;
   return !(u.pathname === actual.pathname && u.search === actual.search);
 }
+
+/** Ruta interna (ruta + búsqueda + ancla) a la que va un enlace, para navegar con el router después de confirmar. `null` si no es un enlace interno válido. */
+export function rutaDeDestino(href: string | null, actual: UbicacionActual): string | null {
+  if (!href) return null;
+  try {
+    const u = new URL(href, `${actual.origin}${actual.pathname}${actual.search}`);
+    if (u.origin !== actual.origin) return null;
+    return `${u.pathname}${u.search}${u.hash}`;
+  } catch {
+    return null;
+  }
+}

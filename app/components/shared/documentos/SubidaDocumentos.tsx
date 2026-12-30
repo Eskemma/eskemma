@@ -60,7 +60,7 @@ export default function SubidaDocumentos({ vista, accept, onElegir, onQuitar, on
             {vista.items.map((i) => (
               <li key={i.clave} className="rounded-lg border border-gray-eske-20 p-3 dark:border-white/10">
                 <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                  <p className={`min-w-0 break-words font-medium ${TEXTO_PRINCIPAL}`}>{i.nombre}</p>
+                  <p title={i.nombreCompleto} className={`min-w-0 break-words font-medium ${TEXTO_PRINCIPAL}`}>{i.nombre}</p>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {i.puedeReintentar && (
                       <button type="button" onClick={() => onReintentar(i.clave)} className={BOTON_44}>

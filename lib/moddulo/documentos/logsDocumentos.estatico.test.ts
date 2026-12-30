@@ -48,9 +48,82 @@ describe("registros [documentos]", () => {
   it("ninguna interpolación puede ser un nombre, una ruta ni un identificador", () => {
     for (const { archivo, expr } of todas) expect(expr, `${archivo}: ${expr}`).not.toMatch(PROHIBIDO);
   });
-  it("las interpolaciones permitidas son solo clases de error, contadores, mediciones y vocabulario cerrado", () => {
-    const OK = /^(\(e as \{ name\?: string \} \| null\)\?\.name \?\? "desconocida"|claseDe\(e\)|m\.clase \?\? claseDe\(e\)|clase|version|accion|resultado|d\.(tipo|ms|resultado)|bytes|Math\.round\([\w.]+\)|intento|t\.topeMb|maximo|t\.origen|tope\.topeMb|s\.\w+|opciones?\.\w+|r\.\w+|[\w.]+\.clase|[\w.]+\.causa|[\w.]+\.infra|[\w.]+\.senal|[\w.]+\.resultado|resultado\w*)$/;
-    for (const { archivo, expr } of todas) expect(expr, `${archivo}: ${expr}`).toMatch(OK);
+  // docs-1b-B3 (6.1): lista EXACTA de «archivo :: expresión» permitidas (antes eran patrones amplios como `s.\w+`, `r.\w+`). Agregar una interpolación nueva exige agregarla aquí a propósito.
+  const CLASE = '(e as { name?: string } | null)?.name ?? "desconocida"';
+  const PERMITIDAS = new Set<string>([
+    `app/api/moddulo/projects/[projectId]/documentos/[docId]/route.ts :: ${CLASE}`,
+    `app/api/moddulo/projects/[projectId]/documentos/registrar/route.ts :: ${CLASE}`,
+    `app/api/moddulo/projects/[projectId]/documentos/route.ts :: ${CLASE}`,
+    `app/api/moddulo/projects/[projectId]/documentos/solicitar-subida/route.ts :: ${CLASE}`,
+    `app/moddulo/proyecto/[projectId]/documentos/useDocumentosProyecto.ts :: ${CLASE}`,
+    "app/moddulo/proyecto/[projectId]/documentos/useSubidaDocumentos.ts :: clase",
+    `lib/moddulo/documentos/barridoHuerfanos.ts :: ${CLASE}`,
+    `lib/moddulo/documentos/barridoSubidas.ts :: ${CLASE}`,
+    "lib/moddulo/documentos/eliminarDocumento.ts :: resultado",
+    "lib/moddulo/documentos/extraerPdf.ts :: claseDe(e)",
+    "lib/moddulo/documentos/extraerPdf.ts :: m.clase ?? claseDe(e)",
+    "lib/moddulo/documentos/gestionDocumentos.ts :: accion",
+    "lib/moddulo/documentos/gestionDocumentos.ts :: claseDe(e)",
+    "lib/moddulo/documentos/gestionDocumentos.ts :: resultado",
+    "lib/moddulo/documentos/ingerir.ts :: Math.round(d.ms)",
+    "lib/moddulo/documentos/ingerir.ts :: Math.round(d.rssMB)",
+    "lib/moddulo/documentos/ingerir.ts :: bytes",
+    "lib/moddulo/documentos/ingerir.ts :: d.resultado",
+    "lib/moddulo/documentos/ingerir.ts :: d.tipo",
+    "lib/moddulo/documentos/pdf/leerPdfAislado.ts :: Math.round(s.ms)",
+    "lib/moddulo/documentos/pdf/leerPdfAislado.ts :: Math.round(s.picoMb)",
+    "lib/moddulo/documentos/pdf/leerPdfAislado.ts :: intento",
+    "lib/moddulo/documentos/pdf/leerPdfAislado.ts :: maximo",
+    "lib/moddulo/documentos/pdf/leerPdfAislado.ts :: t.origen",
+    "lib/moddulo/documentos/pdf/leerPdfAislado.ts :: t.topeMb",
+    "lib/moddulo/documentos/pdf/leerPdfAislado.ts :: tope.topeMb",
+    "lib/moddulo/documentos/zipSeguro.ts :: version",
+  ]);
+  it("las interpolaciones permitidas son EXACTAMENTE las de la lista revisada (por archivo), ni más ni menos", () => {
+    const halladas = new Set(todas.map(({ archivo, expr }) => `${archivo.split("\\").join("/")} :: ${expr}`));
+    expect([...halladas].filter((x) => !PERMITIDAS.has(x)).sort(), "interpolación NUEVA sin revisar").toEqual([]);
+    expect([...PERMITIDAS].filter((x) => !halladas.has(x)).sort(), "entrada de la lista que ya no existe").toEqual([]);
+  });
+  it("ninguna llamada a console.* de la zona de documentos lleva más de un argumento ni concatena texto con «+» (un segundo argumento podría ser un nombre, una ruta o un id)", () => {
+    const zonas = ["lib/moddulo/documentos", "app/api/moddulo/projects/[projectId]/documentos", "app/moddulo/proyecto/[projectId]/documentos", "app/components/shared/documentos", "lib/documentos-cliente"];
+    let revisadas = 0;
+    for (const f of [...archivos("app"), ...archivos("lib")]) {
+      if (!zonas.some((z) => f.split("\\").join("/").startsWith(z))) continue;
+      const src = readFileSync(f, "utf8");
+      for (let i = src.indexOf("console."); i !== -1; i = src.indexOf("console.", i + 8)) {
+        const abre = src.indexOf("(", i);
+        if (abre === -1) break;
+        // Argumentos de primer nivel: se recorre con cuidado de plantillas, comillas y paréntesis anidados.
+        let nivel = 1;
+        let j = abre + 1;
+        let comas = 0;
+        let plus = false;
+        let comilla = "";
+        for (; j < src.length && nivel > 0; j++) {
+          const c = src[j];
+          if (comilla) {
+            if (c === "\\") j++;
+            else if (comilla === "`" && c === "$" && src[j + 1] === "{") {
+              let n = 1;
+              j += 2;
+              while (j < src.length && n > 0) n += src[j] === "{" ? 1 : src[j] === "}" ? -1 : 0, j++;
+              j--;
+            } else if (c === comilla) comilla = "";
+          } else if (c === '"' || c === "'" || c === "`") comilla = c;
+          else if (c === "(" || c === "[" || c === "{") nivel++;
+          else if (c === ")" || c === "]" || c === "}") nivel--;
+          else if (nivel === 1 && c === ",") comas++;
+          else if (nivel === 1 && c === "+") plus = true;
+        }
+        const llamada = src.slice(i, j);
+        if (!/\[documentos\]/.test(llamada) && !/^console\.\w+\(\s*\w+\s*\)/.test(llamada)) continue;
+        revisadas++;
+        const conComaFinal = /,\s*\)$/.test(llamada.trim());
+        expect(comas - (conComaFinal ? 1 : 0), `${f}: ${llamada.slice(0, 80)}`).toBe(0);
+        expect(plus, `${f}: ${llamada.slice(0, 80)}`).toBe(false);
+      }
+    }
+    expect(revisadas).toBeGreaterThan(5);
   });
   it("la línea de ingesta con CADA resultado del vocabulario cerrado no contiene nombres de muestra, ids ni «subidas/»", () => {
     // Mayúsculas/minúsculas EXACTAS y sin «Escaneo» a secas: `resultado=escaneo_pendiente` es texto FIJO del vocabulario y un grep sin distinguir mayúsculas lo marcaba como «coincidencia».

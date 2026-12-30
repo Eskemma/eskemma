@@ -7,7 +7,10 @@ import type { RespuestaLista } from "./tipos";
 
 export interface ItemVista {
   clave: string;
+  /** Nombre para pintar (recortado si es muy largo). */
   nombre: string;
+  /** Nombre completo (va en el `title`). */
+  nombreCompleto: string;
   estado: ItemCola["estado"];
   /** Texto de estado SIN porcentaje (va a la región aria-live; el porcentaje cambia demasiado y se anuncia por la barra). */
   estadoTexto: string;
@@ -36,18 +39,20 @@ export interface VistaSubida {
 
 const ESTADO_TEXTO: Record<Exclude<ItemCola["estado"], "listo" | "fallo">, string> = { en_cola: S.enCola, solicitando: S.solicitando, subiendo: S.subiendo, procesando: S.procesando };
 
-function itemVista(i: ItemCola, textoServidor: (c: string) => string | null): ItemVista {
+function itemVista(i: ItemCola, textoServidor: (c: string) => string | null, formatearNombre: (n: string) => string): ItemVista {
+  const nombre = formatearNombre(i.nombre);
   let estadoTexto: string;
   if (i.estado === "listo") estadoTexto = i.nota ? TEXTOS_NOTA_LISTO[i.nota] : S.listo;
   else if (i.estado === "fallo") estadoTexto = textoDeFallo(i.ambiguo ? "ambiguo" : i.codigo, textoServidor);
   else estadoTexto = ESTADO_TEXTO[i.estado];
   return {
     clave: i.id,
-    nombre: i.nombre,
+    nombre,
+    nombreCompleto: i.nombre,
     estado: i.estado,
     estadoTexto,
     progreso: i.estado === "subiendo" ? i.progreso : null,
-    etiquetaProgreso: S.progresoDe(i.nombre),
+    etiquetaProgreso: S.progresoDe(nombre),
     puedeQuitar: i.estado === "en_cola",
     puedeReintentar: i.estado === "fallo" && i.reintentable,
     puedeDescartar: esDescartable(i),
@@ -55,8 +60,8 @@ function itemVista(i: ItemCola, textoServidor: (c: string) => string | null): It
   };
 }
 
-export function vistaDeSubida(lista: RespuestaLista | null, cola: EstadoCola, textoServidor: (c: string) => string | null, formatos: string): VistaSubida {
-  const items = cola.items.map((i) => itemVista(i, textoServidor));
+export function vistaDeSubida(lista: RespuestaLista | null, cola: EstadoCola, textoServidor: (c: string) => string | null, formatos: string, formatearNombre: (n: string) => string = (n) => n): VistaSubida {
+  const items = cola.items.map((i) => itemVista(i, textoServidor, formatearNombre));
   const trabajando = cola.items.some((i) => i.estado === "en_cola" || i.estado === "solicitando" || i.estado === "subiendo" || i.estado === "procesando");
   const visible = lista?.permisos.subir === true;
   // El servidor acepta una versión NUEVA con la lista llena (no suma vigentes: `versiones.ts:39-48`, `resumen.ts:37-47`) y solo rechaza con el TOTAL lleno (toda subida suma un guardado).

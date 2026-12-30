@@ -16,7 +16,7 @@ const FONDO_OSCURO = (layout.match(/dark:bg-\[(#[0-9A-Fa-f]{6})\]/) ?? [])[1];
 
 describe("encabezado del listado sobre su placa", () => {
   it("el fondo oscuro de la página sale del layout (no se inventa)", () => expect(FONDO_OSCURO?.toUpperCase()).toBe("#0B1620"));
-  it("claro: bluegreen-eske (negritas) sobre blue-eske/10 sobre la página (gray-eske-10) y sobre white-eske, ≥ 4.5:1", () => {
+  it("claro: bluegreen-eske (peso medio, B3) sobre blue-eske/10 sobre la página (gray-eske-10) y sobre white-eske, ≥ 4.5:1", () => {
     for (const pagina of [tk("gray-eske-10"), tk("white-eske")]) {
       const r = razonDeContraste(tk("bluegreen-eske"), componer(tk("blue-eske"), pagina, 0.1));
       expect(r, pagina).toBeGreaterThanOrEqual(UMBRAL_TEXTO);

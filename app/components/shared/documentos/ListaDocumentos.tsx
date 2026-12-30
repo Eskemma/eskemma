@@ -7,7 +7,7 @@ import { useId } from "react";
 import ErrorCarga from "@/app/components/shared/ErrorCarga";
 import type { FilaVista, QuitadoVista, VersionVista, VistaPantalla } from "@/lib/documentos-cliente/vista";
 import { TEXTOS_PANTALLA } from "@/lib/documentos-cliente/textos";
-import { BOTON, CAJA_AVISO, CAJA_ERROR, SECUNDARIO, TARJETA, TEXTO_PRINCIPAL } from "./estilos";
+import { BOTON_44, CAJA_AVISO, CAJA_ERROR, SECUNDARIO, TARJETA, TEXTO_PRINCIPAL } from "./estilos";
 
 interface Props {
   vista: VistaPantalla;
@@ -64,7 +64,7 @@ function Fila({ f, onAlternar }: { f: FilaVista; onAlternar: (clave: string) => 
       {f.versiones && (
         <div className="mt-2">
           <button type="button" onClick={() => onAlternar(f.clave)} aria-expanded={f.versiones.abierto} aria-controls={idVersiones} aria-label={`${f.versiones.etiqueta}: ${f.versiones.etiquetaAccesible}`}
-            className={`${BOTON} gap-2 border-transparent`}>
+            className={`${BOTON_44} gap-2 border-transparent`}>
             <Chevron abierto={f.versiones.abierto} />
             <span>{f.versiones.etiqueta}</span>
           </button>
@@ -105,22 +105,22 @@ export default function ListaDocumentos({ vista, onAlternarVersiones, onAlternar
   }
   return (
     <section aria-busy={vista.recargando} aria-labelledby={idTitulo} className="space-y-4">
-      {/* Placa suave que separa la zona de subir del listado; la frase es el ENCABEZADO del listado (h2, bajo el h1 de la página). Negritas y color primario, SIN subrayado ni flecha:
+      {/* Placa suave que separa la zona de subir del listado; la frase es el ENCABEZADO del listado (h2, bajo el h1 de la página). Peso medio y color primario, SIN subrayado ni flecha:
           no es un enlace. */}
       <div className="rounded-lg bg-blue-eske/10 px-4 py-3">
-        <h2 id={idTitulo} className="m-0 text-base font-bold text-bluegreen-eske dark:text-blue-eske-30">{vista.subtitulo}</h2>
+        <h2 id={idTitulo} className="m-0 text-base font-medium text-bluegreen-eske dark:text-blue-eske-30">{vista.subtitulo}</h2>
       </div>
       {vista.soloVer && <p role="status" className={CAJA_AVISO}>{vista.soloVer}</p>}
       {vista.errorRecarga && (
         <div role="alert" className={`${CAJA_ERROR} flex flex-wrap items-center gap-3`}>
           <span>{vista.errorRecarga}</span>
-          <button type="button" onClick={onReintentar} className={`${BOTON} border-red-eske-60 text-red-eske-60 dark:border-red-eske-10 dark:text-red-eske-10`}>{TEXTOS_PANTALLA.reintentar}</button>
+          <button type="button" onClick={onReintentar} className={`${BOTON_44} border-red-eske-60 text-red-eske-60 dark:border-red-eske-10 dark:text-red-eske-10`}>{TEXTOS_PANTALLA.reintentar}</button>
         </div>
       )}
       <section aria-label="Contadores" className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <p className={`text-sm ${TEXTO_PRINCIPAL}`}>{vista.contadores.lista}</p>
         <p className={`text-sm ${TEXTO_PRINCIPAL}`}>{vista.contadores.total}</p>
-        <button type="button" onClick={onAlternarInfo} aria-expanded={vista.contadores.infoAbierta} aria-controls={idInfo} className={`${BOTON} gap-2 border-transparent`}>
+        <button type="button" onClick={onAlternarInfo} aria-expanded={vista.contadores.infoAbierta} aria-controls={idInfo} className={`${BOTON_44} -ml-3 gap-2 border-transparent sm:ml-0`}>
           <span aria-hidden="true">ⓘ</span>
           <span>{vista.contadores.infoBoton}</span>
         </button>
@@ -138,7 +138,7 @@ export default function ListaDocumentos({ vista, onAlternarVersiones, onAlternar
       {vista.quitados && (
         <section aria-label={vista.quitados.titulo}>
           <h2 className="m-0">
-            <button type="button" onClick={onAlternarQuitados} aria-expanded={vista.quitados.abierto} aria-controls={idQuitados} className={`${BOTON} gap-2 border-transparent`}>
+            <button type="button" onClick={onAlternarQuitados} aria-expanded={vista.quitados.abierto} aria-controls={idQuitados} className={`${BOTON_44} gap-2 border-transparent`}>
               <Chevron abierto={vista.quitados.abierto} />
               <span>{vista.quitados.titulo}</span>
             </button>

@@ -2,6 +2,7 @@
 // H-V205/H-V206 y sin modelo.
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { TEXTOS_SUBIDA } from "@/lib/documentos-cliente/textosSubida";
 import { DOCUMENTOS_PANTALLA_VISIBLE } from "@/lib/moddulo/documentosPantalla";
 
 const leer = (p: string) => readFileSync(p, "utf8");
@@ -157,7 +158,8 @@ describe("cola serial, cancelación al desmontar y recarga de la lista", () => {
 describe("aviso al salir y «Volver»", () => {
   it("la página avisa mientras haya trabajo (cerrar/recargar y enlaces internos) con el texto pedido", () => {
     const p = sinComentarios(leer(PAGINA));
-    expect(p).toMatch(/useAvisoSalida\(subida\.hayTrabajo, TEXTOS_SUBIDA\.avisoSalida\)/);
+    expect(p).toMatch(/useAvisoSalida\(subida\.hayTrabajo, navegar\)/);
+    expect(TEXTOS_SUBIDA.avisoSalida).toBe("Hay archivos subiéndose. Si sales ahora, se cancelan. ¿Quieres salir?");
     const a = sinComentarios(leer(AVISO));
     expect(a).toMatch(/addEventListener\("beforeunload"/);
     expect(a).toMatch(/document\.addEventListener\("click", alHacerClic, true\)/);
@@ -165,12 +167,12 @@ describe("aviso al salir y «Volver»", () => {
     expect(a).toMatch(/removeEventListener\("beforeunload"/);
     expect(a).toMatch(/removeEventListener\("click", alHacerClic, true\)/);
     expect(a).toMatch(/debeAvisarAlSalir\(/);
-    // Si la persona NO confirma, el clic se cancela del todo (no llega al enlace de Next).
-    expect(a).toMatch(/if \(avisar && !window\.confirm\(texto\)\) \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);/);
+    // B3: el clic se cancela del todo (no llega al enlace de Next) y se abre el diálogo propio; «Salir y cancelar» navega con el router.
+    expect(a).toMatch(/e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*setPendiente\(\{ ejecutar: \(\) => navegar\(ruta\) \}\)/);
   });
   it("«Volver» pregunta antes si hay trabajo y usa el destino calculado (atrás solo dentro del proyecto; si no, a la primera fase)", () => {
     const p = sinComentarios(leer(PAGINA));
-    expect(p).toMatch(/if \(subida\.hayTrabajo && !window\.confirm\(TEXTOS_SUBIDA\.avisoSalida\)\) return;/);
+    expect(p).toMatch(/aviso\.pedirSalir\(\(\) => \{/);
     expect(p).toMatch(/destinoVolver\(rutaAnterior, projectId\)/);
     expect(p).toMatch(/router\.back\(\)/);
     expect(p).toMatch(/router\.push\(destino\.href\)/);
@@ -190,7 +192,7 @@ describe("H-V212: descartar un fallo sin reintento", () => {
     expect(s).toMatch(/\{TEXTOS_SUBIDA\.descartar\}\s*<span className="sr-only">: \{i\.nombre\}<\/span>/);
   });
   it("el hook libera el archivo al descartar y la página conecta el botón", () => {
-    expect(sinComentarios(leer(HOOK_SUBIDA))).toMatch(/descartar: \(id: string\) => \{\s*almacen\.despachar\(\{ t: "descartar", id \}\);\s*archivos\.current\.delete\(id\);/);
+    expect(sinComentarios(leer(HOOK_SUBIDA))).toMatch(/descartar: \(id: string\) => \{\s*almacen\.despachar\(\{ t: "descartar", id \}\);\s*if \(!almacen\.leer\(\)\.items\.some\(\(i\) => i\.id === id\)\) archivos\.current\.delete\(id\);/);
     expect(sinComentarios(leer(PAGINA))).toMatch(/onDescartar=\{subida\.descartar\}/);
   });
 });
@@ -211,8 +213,8 @@ describe("1.4: los botones de la subida miden 44 px en TODOS los anchos", () => 
 
 describe("Parte 2: placa y encabezado del listado", () => {
   const l = sinComentarios(leer(LISTA));
-  it("la frase es el h2 del listado, dentro de la placa suave, en negritas y color primario, SIN aspecto de enlace", () => {
-    expect(l).toMatch(/<div className="rounded-lg bg-blue-eske\/10 px-4 py-3">\s*<h2 id=\{idTitulo\} className="m-0 text-base font-bold text-bluegreen-eske dark:text-blue-eske-30">\{vista\.subtitulo\}<\/h2>/);
+  it("la frase es el h2 del listado, dentro de la placa suave, con peso medio (no negritas) y color primario, SIN aspecto de enlace", () => {
+    expect(l).toMatch(/<div className="rounded-lg bg-blue-eske\/10 px-4 py-3">\s*<h2 id=\{idTitulo\} className="m-0 text-base font-medium text-bluegreen-eske dark:text-blue-eske-30">\{vista\.subtitulo\}<\/h2>/);
     expect(l).not.toMatch(/underline|cursor-pointer|→|›|<a\b/);
   });
   it("el listado queda asociado a ese encabezado (aria-labelledby) y el nivel no salta: h1 de la página → h2", () => {

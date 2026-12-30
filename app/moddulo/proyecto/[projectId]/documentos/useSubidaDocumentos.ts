@@ -7,6 +7,7 @@ import { crearAlmacenCola } from "@/lib/documentos-cliente/almacenCola";
 import { esDescartable, lugaresLibres } from "@/lib/documentos-cliente/cola";
 import { crearEjecutor } from "@/lib/documentos-cliente/ejecutorCola";
 import type { AdaptadorSubida } from "@/lib/documentos-cliente/procesarSubida";
+import { nombreParaMostrar } from "@/lib/moddulo/documentos/nombres";
 import { vistaDeSubida } from "@/lib/documentos-cliente/vistaSubida";
 import { hayTrabajoPendiente } from "@/lib/documentos-cliente/cola";
 import type { RespuestaLista } from "@/lib/documentos-cliente/tipos";
@@ -64,7 +65,7 @@ export function useSubidaDocumentos(projectId: string, lista: RespuestaLista | n
   );
 
   return {
-    vista: vistaDeSubida(lista, cola, textoServidor, FORMATOS),
+    vista: vistaDeSubida(lista, cola, textoServidor, FORMATOS, (n) => nombreParaMostrar(n)),
     accept: ACCEPT_DOCUMENTOS,
     hayTrabajo: hayTrabajoPendiente(cola),
     elegir,
@@ -74,7 +75,8 @@ export function useSubidaDocumentos(projectId: string, lista: RespuestaLista | n
     },
     descartar: (id: string) => {
       almacen.despachar({ t: "descartar", id });
-      archivos.current.delete(id);
+      // Solo se suelta el archivo si la fila de verdad se quitó (el reductor ignora un descarte que no corresponde).
+      if (!almacen.leer().items.some((i) => i.id === id)) archivos.current.delete(id);
     },
     reintentar: (id: string) => {
       almacen.despachar({ t: "reintentar", id });
