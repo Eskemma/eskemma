@@ -13,9 +13,10 @@ const HOOK_LISTA = `${DIR}/useDocumentosProyecto.ts`;
 const PAGINA = `${DIR}/page.tsx`;
 const TEXTO_SERVIDOR = `${DIR}/textoServidor.ts`;
 const SUBIDA = "app/components/shared/documentos/SubidaDocumentos.tsx";
+const AVISO = "app/components/shared/documentos/useAvisoSalida.ts";
 const LISTA = "app/components/shared/documentos/ListaDocumentos.tsx";
-const GENERICOS_B = ["cola", "almacenCola", "ejecutorCola", "textosSubida", "procesarSubida", "vistaSubida"].map((n) => `lib/documentos-cliente/${n}.ts`);
-const NUEVOS_B = [ADAPTADOR, HOOK_SUBIDA, TEXTO_SERVIDOR, SUBIDA, ...GENERICOS_B];
+const GENERICOS_B = ["cola", "almacenCola", "ejecutorCola", "textosSubida", "procesarSubida", "vistaSubida", "salida"].map((n) => `lib/documentos-cliente/${n}.ts`);
+const NUEVOS_B = [ADAPTADOR, HOOK_SUBIDA, TEXTO_SERVIDOR, SUBIDA, AVISO, "lib/moddulo/destinoVolverDocumentos.ts", ...GENERICOS_B];
 const TODOS = [...NUEVOS_B, PAGINA, HOOK_LISTA, LISTA];
 
 describe("un solo adaptador con fetch de escritura y Storage", () => {
@@ -148,10 +149,79 @@ describe("cola serial, cancelación al desmontar y recarga de la lista", () => {
   });
   it("los archivos terminados se sueltan de la memoria (al quedar «listo» y al «Quitar los terminados»)", () => {
     expect(sinComentarios(leer(HOOK_SUBIDA))).toMatch(/soltar: \(id\) => void archivos\.current\.delete\(id\)/);
-    expect(sinComentarios(leer(HOOK_SUBIDA))).toMatch(/estado === "listo"\) archivos\.current\.delete\(i\.id\)/);
+    expect(sinComentarios(leer(HOOK_SUBIDA))).toMatch(/estado === "listo" \|\| esDescartable\(i\)\) archivos\.current\.delete\(i\.id\)/);
+    expect(sinComentarios(leer("lib/documentos-cliente/ejecutorCola.ts"))).toContain('final && (final.estado === "listo" || esDescartable(final))) deps.soltar(sig.id)');
   });
-  it("B1 NO incluye la navegación (aviso al salir, «Volver»): son de B2", () => {
-    for (const f of [PAGINA, HOOK_SUBIDA, SUBIDA]) expect(sinComentarios(leer(f)), f).not.toMatch(/beforeunload|useAvisoSalida|destinoVolver|router\.back|useRutaAnterior/);
+});
+
+describe("aviso al salir y «Volver»", () => {
+  it("la página avisa mientras haya trabajo (cerrar/recargar y enlaces internos) con el texto pedido", () => {
+    const p = sinComentarios(leer(PAGINA));
+    expect(p).toMatch(/useAvisoSalida\(subida\.hayTrabajo, TEXTOS_SUBIDA\.avisoSalida\)/);
+    const a = sinComentarios(leer(AVISO));
+    expect(a).toMatch(/addEventListener\("beforeunload"/);
+    expect(a).toMatch(/document\.addEventListener\("click", alHacerClic, true\)/);
+    expect(a).toMatch(/if \(!activo\) return;/);
+    expect(a).toMatch(/removeEventListener\("beforeunload"/);
+    expect(a).toMatch(/removeEventListener\("click", alHacerClic, true\)/);
+    expect(a).toMatch(/debeAvisarAlSalir\(/);
+    // Si la persona NO confirma, el clic se cancela del todo (no llega al enlace de Next).
+    expect(a).toMatch(/if \(avisar && !window\.confirm\(texto\)\) \{\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);/);
+  });
+  it("«Volver» pregunta antes si hay trabajo y usa el destino calculado (atrás solo dentro del proyecto; si no, a la primera fase)", () => {
+    const p = sinComentarios(leer(PAGINA));
+    expect(p).toMatch(/if \(subida\.hayTrabajo && !window\.confirm\(TEXTOS_SUBIDA\.avisoSalida\)\) return;/);
+    expect(p).toMatch(/destinoVolver\(rutaAnterior, projectId\)/);
+    expect(p).toMatch(/router\.back\(\)/);
+    expect(p).toMatch(/router\.push\(destino\.href\)/);
+  });
+  it("al salir de la página se cancelan las subidas en curso (el controlador se aborta al desmontar)", () => {
+    const h = sinComentarios(leer(HOOK_SUBIDA));
+    expect(h).toMatch(/mia\.abort\(\)/);
+    expect(h).toMatch(/aborto\.current = new AbortController\(\)/);
+  });
+});
+
+describe("H-V212: descartar un fallo sin reintento", () => {
+  it("el botón «Descartar» solo existe para filas que lo piden, nombra el archivo, mide 44 px y devuelve el foco a «Elegir archivos»", () => {
+    const s = sinComentarios(leer(SUBIDA));
+    expect(s).toMatch(/\{i\.puedeDescartar && \(/);
+    expect(s).toMatch(/onDescartar\(i\.clave\);\s*\/\/[^\n]*\n?\s*botonElegir\.current\?\.focus\(\);|onDescartar\(i\.clave\);\s*botonElegir\.current\?\.focus\(\);/);
+    expect(s).toMatch(/\{TEXTOS_SUBIDA\.descartar\}\s*<span className="sr-only">: \{i\.nombre\}<\/span>/);
+  });
+  it("el hook libera el archivo al descartar y la página conecta el botón", () => {
+    expect(sinComentarios(leer(HOOK_SUBIDA))).toMatch(/descartar: \(id: string\) => \{\s*almacen\.despachar\(\{ t: "descartar", id \}\);\s*archivos\.current\.delete\(id\);/);
+    expect(sinComentarios(leer(PAGINA))).toMatch(/onDescartar=\{subida\.descartar\}/);
+  });
+});
+
+describe("1.4: los botones de la subida miden 44 px en TODOS los anchos", () => {
+  it("BOTON_44 no tiene el `sm:min-h-[36px]` del panel; todos los botones de la subida lo usan", async () => {
+    const e = await import("@/app/components/shared/documentos/estilos");
+    expect(e.BOTON_44).toMatch(/min-h-\[44px\]/);
+    expect(e.BOTON_44).not.toMatch(/sm:min-h/);
+    expect(e.BOTON).toMatch(/sm:min-h-\[36px\]/); // la causa: BOTON baja a 36 px desde `sm` (estilos.ts)
+    const s = sinComentarios(leer(SUBIDA));
+    const botones = s.split("<button").slice(1).map((t) => t.slice(0, t.indexOf("</button>")));
+    expect(botones.length).toBe(5);
+    for (const b of botones) expect(b, b).toMatch(/BOTON_44/);
+    expect(s).not.toMatch(/\bBOTON\b[^_]/);
+  });
+});
+
+describe("Parte 2: placa y encabezado del listado", () => {
+  const l = sinComentarios(leer(LISTA));
+  it("la frase es el h2 del listado, dentro de la placa suave, en negritas y color primario, SIN aspecto de enlace", () => {
+    expect(l).toMatch(/<div className="rounded-lg bg-blue-eske\/10 px-4 py-3">\s*<h2 id=\{idTitulo\} className="m-0 text-base font-bold text-bluegreen-eske dark:text-blue-eske-30">\{vista\.subtitulo\}<\/h2>/);
+    expect(l).not.toMatch(/underline|cursor-pointer|→|›|<a\b/);
+  });
+  it("el listado queda asociado a ese encabezado (aria-labelledby) y el nivel no salta: h1 de la página → h2", () => {
+    expect(l).toMatch(/<section aria-busy=\{vista\.recargando\} aria-labelledby=\{idTitulo\}/);
+    expect(l).not.toMatch(/<h1|<h3/);
+    expect((l.match(/<h2/g) ?? []).length).toBe(2); // el del listado y el de «Quitados»
+  });
+  it("la tarjeta de subida lleva sombra muy ligera (shadow-sm, la que ya usa el sitio)", () => {
+    expect(sinComentarios(leer(SUBIDA))).toMatch(/space-y-3 p-4 shadow-sm/);
   });
 });
 
@@ -165,6 +235,9 @@ describe("interruptor intacto y enlaces", () => {
     const l = sinComentarios(leer("app/moddulo/proyecto/[projectId]/layout.tsx"));
     expect(l).toMatch(/calcularRolProyecto\(colaboradores, user\?\.uid\)/);
     expect(l).not.toMatch(/rolEnColaboradores\(/);
+    // «Volver»: la ruta anterior DENTRO del proyecto se guarda al cambiar de pantalla y se comparte por contexto.
+    expect(l).toMatch(/if \(rutaPrevia\.current !== null && rutaPrevia\.current !== pathname\) setRutaAnterior\(rutaPrevia\.current\);\s*rutaPrevia\.current = pathname;/);
+    expect(l).toMatch(/RutaAnteriorProvider value=\{rutaAnterior\}/);
   });
 });
 

@@ -72,6 +72,18 @@ describe("estados por archivo", () => {
     expect(v(lleno({}), f("ocupado", true)).items[0]).toMatchObject({ puedeReintentar: true });
     expect(v(lleno({}), f("codigo_raro", false)).items[0].estadoTexto).toBe(S.genericoFallo);
   });
+  it("«Descartar» solo en un fallo SIN reintento (nunca en uno con «Reintentar»); «Quitar los terminados» aparece cuando hay «listo» o algo descartable", () => {
+    const f = (codigo: string, reintentable: boolean): EventoCola[] => [...e1, { t: "iniciar", id: "a1", totalActual: 0 }, { t: "fallo", id: "a1", codigo, ambiguo: false, reintentable }];
+    const sin = v(lleno({}), f("tope_bytes", false));
+    expect(sin.items[0]).toMatchObject({ puedeDescartar: true, puedeReintentar: false });
+    expect(sin.hayTerminados).toBe(true);
+    const con = v(lleno({}), f("ocupado", true));
+    expect(con.items[0]).toMatchObject({ puedeDescartar: false, puedeReintentar: true });
+    expect(con.hayTerminados).toBe(false);
+    const enCola = v(lleno({}), e1);
+    expect(enCola.items.every((i) => !i.puedeDescartar)).toBe(true);
+    expect(enCola.hayTerminados).toBe(false);
+  });
   it("un fallo AMBIGUO se dice como tal (no «no se pudo subir»)", () => {
     const i = v(lleno({}), [...e1, { t: "iniciar", id: "a1", totalActual: 0 }, { t: "fallo", id: "a1", codigo: "ambiguo", ambiguo: true, reintentable: true }]).items[0];
     expect(i.estadoTexto).toMatch(/no confirmó el resultado/);

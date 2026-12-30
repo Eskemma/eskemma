@@ -6,9 +6,9 @@ const todos = (): Array<[string, string]> =>
   Object.entries(T).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [[k, (v as (...a: never[]) => string)(...([3, 120] as never[]))]])) as Array<[string, string]>;
 
 describe("textos propios de la pantalla", () => {
-  it("encabezado «Archivos del proyecto» y subtítulo neutro", () => {
+  it("encabezado «Archivos del proyecto» y subtítulo-encabezado del listado", () => {
     expect(T.titulo).toBe("Archivos del proyecto");
-    expect(T.subtitulo).toBe("Aquí se ven los archivos guardados en este proyecto.");
+    expect(T.subtitulo).toBe("Abajo se enlistan los archivos guardados para este proyecto.");
   });
   it("NINGÚN texto propio promete lectura: ni «análisis», ni chat, ni asistente, ni futuros (el consumo aún no existe)", () => {
     for (const [k, t] of todos()) {

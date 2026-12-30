@@ -1,0 +1,34 @@
+// lib/documentos-cliente/salida.ts
+// docs-1b-B — Decisión PURA de cuándo avisar «hay archivos subiéndose» al hacer clic en un enlace. Cierra/recarga la pestaña lo cubre `beforeunload` (otro mecanismo); aquí solo los enlaces INTERNOS.
+// App Router no ofrece un evento oficial para interceptar la navegación interna: se usa un clic en fase de captura (sin librerías ni hacks de historial). Lo que NO cubre se declara en CLAUDE.md.
+export interface ClicEnlace {
+  href: string | null;
+  target: string | null;
+  download: boolean;
+  button: number;
+  ctrl: boolean;
+  meta: boolean;
+  shift: boolean;
+  alt: boolean;
+  defaultPrevented: boolean;
+}
+export interface UbicacionActual {
+  origin: string;
+  pathname: string;
+  search: string;
+}
+
+/** ¿Este clic sale de la página dentro de la app y por eso hay que avisar? (Enlaces externos, nueva pestaña, descargas, ancla de la misma página y clics modificados NO.) */
+export function debeAvisarAlSalir(c: ClicEnlace, actual: UbicacionActual): boolean {
+  if (c.defaultPrevented || c.button !== 0 || c.ctrl || c.meta || c.shift || c.alt || c.download || !c.href) return false;
+  if (c.target && c.target !== "_self") return false;
+  let u: URL;
+  try {
+    u = new URL(c.href, `${actual.origin}${actual.pathname}${actual.search}`);
+  } catch {
+    return false;
+  }
+  if (u.origin !== actual.origin) return false;
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  return !(u.pathname === actual.pathname && u.search === actual.search);
+}

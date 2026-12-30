@@ -3,7 +3,7 @@
 // estado más reciente del almacén. El hook solo lo ARRANCA (con la guarda `corriendo`) cuando se agregan o reintentan archivos: no depende de cuándo vuelve a ejecutarse ningún efecto.
 // Un solo archivo activo a la vez; abortar detiene el bucle sin arrancar el siguiente; un archivo quitado de la cola se salta; no llama a ningún modelo.
 import type { AlmacenCola } from "./almacenCola";
-import { siguienteEnCola, type EventoCola } from "./cola";
+import { esDescartable, siguienteEnCola, type EventoCola } from "./cola";
 import { procesarArchivo, type AdaptadorSubida } from "./procesarSubida";
 
 export interface DepsEjecutor<F extends { name: string; size: number }> {
@@ -24,7 +24,8 @@ export interface DepsEjecutor<F extends { name: string; size: number }> {
 
 export function crearEjecutor<F extends { name: string; size: number }>(deps: DepsEjecutor<F>) {
   let corriendo = false;
-  let ultimoTotal: number | null = null;
+  // `undefined` = todavía no hubo ninguna recarga; `null` = la última recarga FALLÓ (total desconocido: nunca se usa uno viejo como base).
+  let ultimoTotal: number | null | undefined;
   let tarea: Promise<void> = Promise.resolve();
 
   async function bucle(): Promise<void> {
@@ -37,7 +38,7 @@ export function crearEjecutor<F extends { name: string; size: number }>(deps: De
         continue;
       }
       // Lo que la lista mostraba ANTES de este archivo: el total devuelto por la última recarga (no el del último render, que puede ir atrasado).
-      const antes = ultimoTotal ?? deps.totalInicial();
+      const antes = ultimoTotal === undefined ? deps.totalInicial() : ultimoTotal;
       let ultimo: EventoCola | null = null;
       const narrar = (e: EventoCola) => {
         ultimo = e;
@@ -47,12 +48,14 @@ export function crearEjecutor<F extends { name: string; size: number }>(deps: De
       await procesarArchivo(sig, archivo, deps.adaptador, narrar, deps.signal());
       if (deps.signal().aborted) return;
       const total = await deps.recargar();
-      if (total !== null) ultimoTotal = total;
+      ultimoTotal = total;
       if (deps.signal().aborted) return;
       const u = ultimo as EventoCola | null;
       // Resultado ambiguo: se habla según lo que la lista muestre (solo si la recarga funcionó y se conocía el total de antes).
       if (u && u.t === "fallo" && u.ambiguo && total !== null && antes !== null) deps.almacen.despachar({ t: "resolver_ambiguo", id: sig.id, aparece: total > antes });
-      if (deps.almacen.leer().items.find((i) => i.id === sig.id)?.estado === "listo") deps.soltar(sig.id);
+      // «Listo», o un fallo que no se puede reintentar: el archivo ya no hace falta en memoria.
+      const final = deps.almacen.leer().items.find((i) => i.id === sig.id);
+      if (final && (final.estado === "listo" || esDescartable(final))) deps.soltar(sig.id);
     }
   }
 

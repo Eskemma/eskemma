@@ -45,6 +45,7 @@ export type EventoCola =
   | { t: "resolver_ambiguo"; id: string; aparece: boolean }
   | { t: "reintentar"; id: string }
   | { t: "quitar"; id: string }
+  | { t: "descartar"; id: string }
   | { t: "limpiar_terminados" };
 
 const ACTIVOS: EstadoArchivo[] = ["solicitando", "subiendo", "procesando"];
@@ -58,6 +59,9 @@ export function siguienteEnCola(s: EstadoCola): ItemCola | null {
 }
 /** Cuántos más caben en esta tanda. */
 export const lugaresLibres = (s: EstadoCola): number => Math.max(0, MAX_ARCHIVOS_POR_TANDA - s.items.filter((i) => i.estado === "en_cola" || estaActivo(i)).length);
+
+/** Un fallo que no se puede reintentar (ni está ambiguo): solo estorba en la cola. */
+export const esDescartable = (i: ItemCola): boolean => i.estado === "fallo" && !i.reintentable && !i.ambiguo;
 
 const mapear = (s: EstadoCola, id: string, f: (i: ItemCola) => ItemCola): EstadoCola => ({ ...s, items: s.items.map((i) => (i.id === id ? f(i) : i)) });
 const clamp = (n: number) => (Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0);
@@ -109,7 +113,11 @@ export function reducirCola(s: EstadoCola, e: EventoCola): EstadoCola {
     case "quitar":
       // En B solo se quita lo que NO empezó: una subida en curso no se cancela (H-V197).
       return { ...s, items: s.items.filter((i) => !(i.id === e.id && i.estado === "en_cola")) };
+    case "descartar":
+      // Un fallo que NO se puede reintentar (rechazo del archivo) ya no sirve de nada en la cola: se descarta a mano. Nunca uno con «Reintentar» ni uno en marcha.
+      return { ...s, items: s.items.filter((i) => !(i.id === e.id && esDescartable(i))) };
     case "limpiar_terminados":
-      return { ...s, items: s.items.filter((i) => i.estado !== "listo"), excedidos: 0 };
+      // Quita los «listo» y los fallos SIN reintento; NUNCA los que todavía tienen «Reintentar» (H-V212).
+      return { ...s, items: s.items.filter((i) => i.estado !== "listo" && !esDescartable(i)), excedidos: 0 };
   }
 }

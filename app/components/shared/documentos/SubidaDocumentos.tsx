@@ -6,26 +6,27 @@
 import { useId, useRef } from "react";
 import type { VistaSubida } from "@/lib/documentos-cliente/vistaSubida";
 import { TEXTOS_SUBIDA } from "@/lib/documentos-cliente/textosSubida";
-import { BOTON, CAJA_AVISO, CAJA_ERROR, SECUNDARIO, TARJETA, TEXTO_PRINCIPAL } from "./estilos";
+import { BOTON_44, CAJA_AVISO, CAJA_ERROR, SECUNDARIO, TARJETA, TEXTO_PRINCIPAL } from "./estilos";
 
 interface Props {
   vista: VistaSubida;
   accept: string;
   onElegir: (archivos: File[]) => void;
   onQuitar: (id: string) => void;
+  onDescartar: (id: string) => void;
   onReintentar: (id: string) => void;
   onLimpiar: () => void;
 }
 
-export default function SubidaDocumentos({ vista, accept, onElegir, onQuitar, onReintentar, onLimpiar }: Props) {
+export default function SubidaDocumentos({ vista, accept, onElegir, onQuitar, onDescartar, onReintentar, onLimpiar }: Props) {
   const entrada = useRef<HTMLInputElement>(null);
   const botonElegir = useRef<HTMLButtonElement>(null);
   const idAyuda = useId();
   if (!vista.visible) return null;
   return (
-    <section aria-label={TEXTOS_SUBIDA.titulo} className={`${TARJETA} space-y-3 p-4`}>
+    <section aria-label={TEXTOS_SUBIDA.titulo} className={`${TARJETA} space-y-3 p-4 shadow-sm`}>
       <div className="flex flex-wrap items-center gap-3">
-        <button ref={botonElegir} type="button" disabled={vista.desactivado} onClick={() => entrada.current?.click()} aria-describedby={idAyuda} className={BOTON}>
+        <button ref={botonElegir} type="button" disabled={vista.desactivado} onClick={() => entrada.current?.click()} aria-describedby={idAyuda} className={BOTON_44}>
           {TEXTOS_SUBIDA.boton}
         </button>
         {/* El selector real va oculto: el botón de arriba lo abre y es el que recibe el foco. */}
@@ -44,7 +45,7 @@ export default function SubidaDocumentos({ vista, accept, onElegir, onQuitar, on
           }}
         />
         {vista.hayTerminados && (
-          <button type="button" onClick={onLimpiar} className={`${BOTON} border-transparent`}>
+          <button type="button" onClick={onLimpiar} className={`${BOTON_44} border-transparent`}>
             {TEXTOS_SUBIDA.limpiar}
           </button>
         )}
@@ -62,8 +63,22 @@ export default function SubidaDocumentos({ vista, accept, onElegir, onQuitar, on
                   <p className={`min-w-0 break-words font-medium ${TEXTO_PRINCIPAL}`}>{i.nombre}</p>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {i.puedeReintentar && (
-                      <button type="button" onClick={() => onReintentar(i.clave)} className={BOTON}>
+                      <button type="button" onClick={() => onReintentar(i.clave)} className={BOTON_44}>
                         {TEXTOS_SUBIDA.reintentar}
+                      </button>
+                    )}
+                    {i.puedeDescartar && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDescartar(i.clave);
+                          // La fila desaparece: el foco vuelve al botón de elegir archivos.
+                          botonElegir.current?.focus();
+                        }}
+                        className={BOTON_44}
+                      >
+                        {TEXTOS_SUBIDA.descartar}
+                        <span className="sr-only">: {i.nombre}</span>
                       </button>
                     )}
                     {i.puedeQuitar && (
@@ -71,7 +86,7 @@ export default function SubidaDocumentos({ vista, accept, onElegir, onQuitar, on
                           onQuitar(i.clave);
                           // La fila desaparece: el foco no se pierde, vuelve al botón de elegir archivos.
                           botonElegir.current?.focus();
-                        }} className={BOTON}>
+                        }} className={BOTON_44}>
                         {TEXTOS_SUBIDA.quitar}
                         <span className="sr-only">: {i.nombre}</span>
                       </button>

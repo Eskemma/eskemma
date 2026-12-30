@@ -10,7 +10,7 @@ import type { RDAItem, PhaseId, PhaseStatus } from "@/types/moddulo.types";
 import { PHASE_ORDER } from "@/types/moddulo.types";
 import { debeMostrarNotFound } from "@/lib/moddulo/proyectoNoEncontrado";
 import { useAuth } from "@/context/AuthContext";
-import { RolProyectoProvider, calcularRolProyecto } from "@/app/moddulo/components/RolProyectoContext";
+import { RolProyectoProvider, RutaAnteriorProvider, calcularRolProyecto } from "@/app/moddulo/components/RolProyectoContext";
 import { documentosPantallaVisible } from "@/lib/moddulo/documentosPantalla";
 
 export default function ProjectLayout({ children }: { children: React.ReactNode }) {
@@ -39,6 +39,13 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   const { user } = useAuth();
   const [colaboradores, setColaboradores] = useState<unknown>(undefined);
   const rolProyecto = useMemo(() => calcularRolProyecto(colaboradores, user?.uid), [colaboradores, user?.uid]);
+  // docs-1b-B2: pantalla anterior DENTRO del proyecto (para «Volver» de documentos: atrás solo si la anterior fue del mismo proyecto).
+  const rutaPrevia = useRef<string | null>(null);
+  const [rutaAnterior, setRutaAnterior] = useState<string | null>(null);
+  useEffect(() => {
+    if (rutaPrevia.current !== null && rutaPrevia.current !== pathname) setRutaAnterior(rutaPrevia.current);
+    rutaPrevia.current = pathname;
+  }, [pathname]);
   // docs-1b-A: la pantalla de documentos está APAGADA (ver `documentosPantalla.ts`) y no existe para el rol cliente.
   const mostrarDocumentos = documentosPantallaVisible() && rolProyecto !== "client";
 
@@ -227,7 +234,7 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
         </div>
 
         {/* Page content */}
-        <main className="flex-1 overflow-hidden"><RolProyectoProvider value={rolProyecto}>{children}</RolProyectoProvider></main>
+        <main className="flex-1 overflow-hidden"><RolProyectoProvider value={rolProyecto}><RutaAnteriorProvider value={rutaAnterior}>{children}</RutaAnteriorProvider></RolProyectoProvider></main>
       </div>
     </div>
   );

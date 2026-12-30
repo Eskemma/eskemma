@@ -65,13 +65,14 @@ describe("el bucle ejecuta TODA la cola sin intervención", () => {
     expect(m.bitacora.filter((x) => /^(solicitar|recargar)/.test(x))).toEqual(["solicitar A", "recargar", "solicitar B", "recargar", "solicitar C", "recargar"]);
     expect(m.ejecutor.ocioso()).toBe(true);
   });
-  it("los archivos que quedaron «listo» se sueltan de la memoria (y solo esos)", async () => {
-    const m = montar({ adaptador: { registrar: vi.fn().mockResolvedValueOnce(OK).mockResolvedValueOnce({ status: 422, cuerpo: { error: "formato_no_admitido" } }) } });
-    m.agregar("A", "B");
+  it("se sueltan de la memoria los «listo» y los fallos SIN reintento (nunca se reintentarán), pero NO los reintentables", async () => {
+    const reg = vi.fn().mockResolvedValueOnce(OK).mockResolvedValueOnce({ status: 422, cuerpo: { error: "formato_no_admitido" } }).mockResolvedValueOnce({ status: 503, cuerpo: { error: "ocupado" } });
+    const m = montar({ adaptador: { registrar: reg } });
+    m.agregar("A", "B", "C");
     m.ejecutor.arrancar();
     await m.ejecutor.terminado();
-    expect(m.estados()).toEqual({ A: "listo", B: "fallo" });
-    expect(m.soltados).toEqual(["A"]);
+    expect(m.estados()).toEqual({ A: "listo", B: "fallo", C: "fallo" });
+    expect(m.soltados).toEqual(["A", "B"]);
   });
   it("2) el 2.º falla con un rechazo NO reintentable: el 3.º se procesa igual", async () => {
     const reg = vi.fn().mockResolvedValueOnce(OK).mockResolvedValueOnce({ status: 422, cuerpo: { error: "formato_no_admitido" } }).mockResolvedValue(OK);
@@ -109,6 +110,17 @@ describe("el bucle ejecuta TODA la cola sin intervención", () => {
     await m.ejecutor.terminado();
     expect(m.estados()).toEqual({ A: "listo", B: "fallo", C: "listo" });
     expect(m.almacen.leer().items[1]).toMatchObject({ codigo: "no_aparece", reintentable: true, ambiguo: false });
+  });
+  it("3d) si una recarga FALLA, el total queda DESCONOCIDO: un archivo ambiguo posterior NO afirma «aparece» con un total viejo (H-V209)", async () => {
+    // A termina bien y su recarga falla (null); B queda ambiguo y la recarga siguiente dice 9 (> el 5 viejo): sin base no se puede afirmar nada.
+    const reg = vi.fn().mockResolvedValueOnce(OK).mockRejectedValueOnce(new TypeError("corte"));
+    const m = montar({ adaptador: { registrar: reg }, totalInicial: 5, recargar: async (n) => (n === 1 ? null : 9) });
+    m.agregar("A", "B");
+    m.ejecutor.arrancar();
+    await m.ejecutor.terminado();
+    expect(m.estados()).toEqual({ A: "listo", B: "fallo" });
+    expect(m.almacen.leer().items[1]).toMatchObject({ ambiguo: true, reintentable: true });
+    expect(m.almacen.leer().items[1].nota).toBeNull();
   });
   it("3c) ambiguo y la recarga FALLA (null): no se inventa nada; queda ambiguo y reintentable, y el bucle sigue", async () => {
     const reg = vi.fn().mockRejectedValueOnce(new TypeError("corte")).mockResolvedValue(OK);

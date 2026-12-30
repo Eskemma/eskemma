@@ -1,7 +1,7 @@
 // lib/documentos-cliente/vistaSubida.ts
 // docs-1b-B — MODELO DE VISTA de la subida: del estado de la cola y de la lista a lo que se pinta (control, cupo, filas por archivo). Puro y sin DOM (H-V58).
 // El cupo se precomprueba solo para NO ofrecer un botón inútil; el servidor decide SIEMPRE (un archivo rechazado por tope sale con su texto del servidor).
-import { MAX_ARCHIVOS_POR_TANDA, type EstadoCola, type ItemCola } from "./cola";
+import { esDescartable, MAX_ARCHIVOS_POR_TANDA, type EstadoCola, type ItemCola } from "./cola";
 import { TEXTOS_NOTA_LISTO, TEXTOS_SUBIDA as S, textoDeFallo } from "./textosSubida";
 import type { RespuestaLista } from "./tipos";
 
@@ -16,6 +16,7 @@ export interface ItemVista {
   etiquetaProgreso: string;
   puedeQuitar: boolean;
   puedeReintentar: boolean;
+  puedeDescartar: boolean;
   esError: boolean;
 }
 export interface VistaSubida {
@@ -49,6 +50,7 @@ function itemVista(i: ItemCola, textoServidor: (c: string) => string | null): It
     etiquetaProgreso: S.progresoDe(i.nombre),
     puedeQuitar: i.estado === "en_cola",
     puedeReintentar: i.estado === "fallo" && i.reintentable,
+    puedeDescartar: esDescartable(i),
     esError: i.estado === "fallo",
   };
 }
@@ -73,7 +75,7 @@ export function vistaDeSubida(lista: RespuestaLista | null, cola: EstadoCola, te
     ayuda: S.ayuda(MAX_ARCHIVOS_POR_TANDA, formatos),
     avisoExcedidos: cola.excedidos > 0 ? S.excedidos(MAX_ARCHIVOS_POR_TANDA, cola.excedidos) : null,
     items,
-    hayTerminados: cola.items.some((i) => i.estado === "listo"),
+    hayTerminados: cola.items.some((i) => i.estado === "listo" || esDescartable(i)),
     trabajando,
   };
 }

@@ -3,7 +3,7 @@
 // TODOS PROVISIONALES hasta que Raúl los apruebe. HONESTIDAD SOBRE EL CONSUMO: el chat todavía NO lee estos documentos, así que ningún texto de aquí promete lectura (una prueba lo fija).
 export const TEXTOS_PANTALLA = {
   titulo: "Archivos del proyecto",
-  subtitulo: "Aquí se ven los archivos guardados en este proyecto.",
+  subtitulo: "Abajo se enlistan los archivos guardados para este proyecto.",
   cargando: "Cargando documentos…",
   sinAccesoRol: "Tu rol en este proyecto no incluye los documentos.",
   errorCarga: "No se pudieron cargar los documentos.",

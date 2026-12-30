@@ -90,6 +90,7 @@ function Quitado({ q }: { q: QuitadoVista }) {
 export default function ListaDocumentos({ vista, onAlternarVersiones, onAlternarQuitados, onAlternarInfo, onReintentar }: Props) {
   const idInfo = useId();
   const idQuitados = useId();
+  const idTitulo = useId();
   if (vista.tipo === "cargando") {
     return (
       <div role="status" aria-live="polite" className="space-y-3">
@@ -103,8 +104,12 @@ export default function ListaDocumentos({ vista, onAlternarVersiones, onAlternar
     return vista.reintentar ? <ErrorCarga mensaje={vista.mensaje} onReintentar={onReintentar} compacto /> : <p role="alert" className={CAJA_ERROR}>{vista.mensaje}</p>;
   }
   return (
-    <div aria-busy={vista.recargando} className="space-y-4">
-      <p className={`text-sm ${SECUNDARIO}`}>{vista.subtitulo}</p>
+    <section aria-busy={vista.recargando} aria-labelledby={idTitulo} className="space-y-4">
+      {/* Placa suave que separa la zona de subir del listado; la frase es el ENCABEZADO del listado (h2, bajo el h1 de la página). Negritas y color primario, SIN subrayado ni flecha:
+          no es un enlace. */}
+      <div className="rounded-lg bg-blue-eske/10 px-4 py-3">
+        <h2 id={idTitulo} className="m-0 text-base font-bold text-bluegreen-eske dark:text-blue-eske-30">{vista.subtitulo}</h2>
+      </div>
       {vista.soloVer && <p role="status" className={CAJA_AVISO}>{vista.soloVer}</p>}
       {vista.errorRecarga && (
         <div role="alert" className={`${CAJA_ERROR} flex flex-wrap items-center gap-3`}>
@@ -143,6 +148,6 @@ export default function ListaDocumentos({ vista, onAlternarVersiones, onAlternar
           </ul>
         </section>
       )}
-    </div>
+    </section>
   );
 }

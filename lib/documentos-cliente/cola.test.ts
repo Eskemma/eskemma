@@ -144,12 +144,31 @@ describe("quitar y limpiar", () => {
     s = aplicar([{ t: "quitar", id: "a2" }], s);
     expect(s.items.map((i) => i.id)).toEqual(["a1", "a3"]);
   });
-  it("«quitar los terminados» solo quita los listos (los fallos se conservan)", () => {
+  it("«quitar los terminados» quita los «listo» y los fallos SIN reintento, y NUNCA los que tienen «Reintentar» ni los ambiguos (H-V212)", () => {
     const s = aplicar([
-      { t: "agregar", archivos: arch(2) }, { t: "iniciar", id: "a1", totalActual: 0 }, { t: "solicitada", id: "a1", subidaId: "s", ruta: "r" }, { t: "subida_lista", id: "a1" }, { t: "listo", id: "a1", nota: null },
-      { t: "iniciar", id: "a2", totalActual: 0 }, { t: "fallo", id: "a2", codigo: "vacio", ambiguo: false, reintentable: false }, { t: "limpiar_terminados" },
+      { t: "agregar", archivos: arch(4) }, { t: "iniciar", id: "a1", totalActual: 0 }, { t: "solicitada", id: "a1", subidaId: "s", ruta: "r" }, { t: "subida_lista", id: "a1" }, { t: "listo", id: "a1", nota: null },
+      { t: "iniciar", id: "a2", totalActual: 0 }, { t: "fallo", id: "a2", codigo: "vacio", ambiguo: false, reintentable: false },
+      { t: "iniciar", id: "a3", totalActual: 0 }, { t: "fallo", id: "a3", codigo: "ocupado", ambiguo: false, reintentable: true },
+      { t: "iniciar", id: "a4", totalActual: 0 }, { t: "fallo", id: "a4", codigo: "ambiguo", ambiguo: true, reintentable: true },
+      { t: "limpiar_terminados" },
     ]);
-    expect(s.items.map((i) => i.id)).toEqual(["a2"]);
+    expect(s.items.map((i) => i.id)).toEqual(["a3", "a4"]);
+  });
+  it("«descartar»: solo un fallo SIN reintento; nunca uno con «Reintentar», ambiguo, en cola o en marcha, ni un «listo»", () => {
+    let s = aplicar([
+      { t: "agregar", archivos: arch(5) }, { t: "iniciar", id: "a1", totalActual: 0 }, { t: "fallo", id: "a1", codigo: "tope_bytes", ambiguo: false, reintentable: false },
+      { t: "iniciar", id: "a2", totalActual: 0 }, { t: "fallo", id: "a2", codigo: "ocupado", ambiguo: false, reintentable: true },
+      { t: "iniciar", id: "a3", totalActual: 0 }, { t: "fallo", id: "a3", codigo: "ambiguo", ambiguo: true, reintentable: true },
+      { t: "iniciar", id: "a4", totalActual: 0 },
+    ]);
+    for (const id of ["a2", "a3", "a4", "a5"]) expect(aplicar([{ t: "descartar", id }], s), id).toEqual(s);
+    // Un ambiguo NUNCA se descarta, aunque (caso defensivo) no estuviera marcado como reintentable.
+    const raro = aplicar([{ t: "agregar", archivos: arch(1) }, { t: "iniciar", id: "a1", totalActual: 0 }, { t: "fallo", id: "a1", codigo: "ambiguo", ambiguo: true, reintentable: false }]);
+    expect(aplicar([{ t: "descartar", id: "a1" }], raro)).toEqual(raro);
+    expect(aplicar([{ t: "limpiar_terminados" }], raro)).toEqual({ ...raro, excedidos: 0 });
+    s = aplicar([{ t: "descartar", id: "a1" }], s);
+    expect(s.items.map((i) => i.id)).toEqual(["a2", "a3", "a4", "a5"]);
+    expect(aplicar([{ t: "descartar", id: "inexistente" }], s)).toEqual(s);
   });
 });
 

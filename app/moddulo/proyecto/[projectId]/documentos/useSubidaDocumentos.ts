@@ -4,7 +4,7 @@
 // El bucle NO vive en un efecto: el hook solo lo ARRANCA al agregar o reintentar archivos. Ningún `console.*` escribe nombres, rutas ni ids.
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { crearAlmacenCola } from "@/lib/documentos-cliente/almacenCola";
-import { lugaresLibres } from "@/lib/documentos-cliente/cola";
+import { esDescartable, lugaresLibres } from "@/lib/documentos-cliente/cola";
 import { crearEjecutor } from "@/lib/documentos-cliente/ejecutorCola";
 import type { AdaptadorSubida } from "@/lib/documentos-cliente/procesarSubida";
 import { vistaDeSubida } from "@/lib/documentos-cliente/vistaSubida";
@@ -72,12 +72,16 @@ export function useSubidaDocumentos(projectId: string, lista: RespuestaLista | n
       almacen.despachar({ t: "quitar", id });
       if (!almacen.leer().items.some((i) => i.id === id)) archivos.current.delete(id);
     },
+    descartar: (id: string) => {
+      almacen.despachar({ t: "descartar", id });
+      archivos.current.delete(id);
+    },
     reintentar: (id: string) => {
       almacen.despachar({ t: "reintentar", id });
       ejecutor.arrancar();
     },
     limpiar: () => {
-      for (const i of almacen.leer().items) if (i.estado === "listo") archivos.current.delete(i.id);
+      for (const i of almacen.leer().items) if (i.estado === "listo" || esDescartable(i)) archivos.current.delete(i.id);
       almacen.despachar({ t: "limpiar_terminados" });
     },
   };

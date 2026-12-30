@@ -22,6 +22,9 @@ export const TEXTOS_SUBIDA = {
   limpiar: "Quitar los terminados",
   region: "Estado de las subidas",
   progresoDe: (nombre: string) => `Progreso de «${nombre}»`,
+  avisoSalida: "Hay archivos subiéndose. Si sales, se cancelan.",
+  volver: "Volver",
+  descartar: "Descartar",
   genericoFallo: "No se pudo subir este archivo. Inténtalo de nuevo.",
 } as const;
 

@@ -10,6 +10,11 @@ const Contexto = createContext<RolProyecto>(undefined);
 export const RolProyectoProvider = Contexto.Provider;
 export const useRolProyecto = (): RolProyecto => useContext(Contexto);
 
+/** Ruta de la pantalla ANTERIOR dentro del proyecto (la comparte el layout; `null` = se entró directo o no hay). La usa «Volver» de documentos (docs-1b-B2). */
+const ContextoRuta = createContext<string | null>(null);
+export const RutaAnteriorProvider = ContextoRuta.Provider;
+export const useRutaAnterior = (): string | null => useContext(ContextoRuta);
+
 /**
  * Rol que comparte el layout. `undefined` (= ESPERAR) mientras no haya colaboradores O la sesión no haya cargado a la persona: sin uid, `rolEnColaboradores` daría `null`
  * («no se pudo determinar») y la lista se pediría antes de tiempo (parpadeo de «Ya no tienes acceso a este proyecto»; corrección heredada de A).
