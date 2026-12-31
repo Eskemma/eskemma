@@ -267,12 +267,12 @@ describe("listar", () => {
     const informe = b.documentos.find((x: any) => x.nombre === "Informe");
     expect(informe).toMatchObject({ docId: id(3), version: 3, paginas: 5, estado: "listo", usar: true, estadoTexto: "Listo" });
     expect(informe.versiones.map((v: any) => [v.docId, v.version, v.estado])).toEqual([[id(2), 2, "quitado"], [id(1), 1, "anterior"]]);
-    expect(b.documentos.find((x: any) => x.nombre === "Bases")).toMatchObject({ usar: false, estadoTexto: "No se usa" });
+    expect(b.documentos.find((x: any) => x.nombre === "Bases")).toMatchObject({ usar: false, estadoTexto: "No usar" });
     expect(b.documentos.find((x: any) => x.nombre === "Escaneo")).toMatchObject({ estado: "solo_imagen", estadoTexto: "Solo imagen: aún no se puede leer" });
     expect(b.quitados).toEqual([]);
     expect(b.resumen).toEqual({ visibles: 3, total: 5 });
     expect(b.topes).toEqual({ visibles: 40, total: 120, versionesPorNombre: 10 });
-    expect(b.aviso).toBe("Un documento marcado «no usar» se queda aquí, pero ningún análisis lo lee.");
+    expect(b.aviso).toBe("Los documentos marcados «no usar» se quedan en la lista.");
     sinCambios(antes);
   });
   it("AJUSTE 1: un nombre SIN vigente sale en «quitados» con la versión quitada Y sus anteriores, y desde ahí restaurar y poner como actual son alcanzables", async () => {

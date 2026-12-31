@@ -15,6 +15,7 @@ import { vistaDeLista } from "@/lib/documentos-cliente/vista";
 import { documentosPantallaVisible } from "@/lib/moddulo/documentosPantalla";
 import { destinoVolver } from "@/lib/moddulo/destinoVolverDocumentos";
 import { useDocumentosProyecto } from "./useDocumentosProyecto";
+import { formatearNombreDocumento, useOperacionesDocumentos } from "./useOperacionesDocumentos";
 import { useSubidaDocumentos } from "./useSubidaDocumentos";
 
 export default function DocumentosPage() {
@@ -32,7 +33,14 @@ function Documentos() {
   const subida = useSubidaDocumentos(projectId, d.estado.datos, d.recargar);
   const navegar = useCallback((ruta: string) => router.push(ruta), [router]);
   const aviso = useAvisoSalida(subida.hayTrabajo, navegar);
-  const vista = vistaDeLista(d.estado);
+  const operaciones = useOperacionesDocumentos(projectId, d.recargarLista);
+  const vista = vistaDeLista(d.estado, { formatearNombre: formatearNombreDocumento });
+
+  const onOperar = (p: { accion: "usar" | "quitar" | "restaurar"; usar?: boolean; docId: string; clave: string; nombre: string; origen: "fila" | "version" | "quitados" | "aviso" }) => {
+    if (p.accion === "usar") operaciones.usar(p, p.usar === true);
+    else if (p.accion === "quitar") operaciones.quitar(p);
+    else operaciones.restaurar(p);
+  };
 
   const volver = () => {
     // Con archivos subiéndose abre el diálogo propio; «Salir y cancelar» ejecuta esto (las subidas se cancelan al desmontar la pantalla).
@@ -61,7 +69,7 @@ function Documentos() {
           </button>
         </div>
         <SubidaDocumentos vista={subida.vista} accept={subida.accept} onElegir={subida.elegir} onQuitar={subida.quitar} onDescartar={subida.descartar} onReintentar={subida.reintentar} onLimpiar={subida.limpiar} />
-        <ListaDocumentos vista={vista} onAlternarVersiones={d.alternarVersiones} onAlternarQuitados={d.alternarQuitados} onAlternarInfo={d.alternarInfo} onReintentar={d.recargar} />
+        <ListaDocumentos vista={vista} ops={{ ...operaciones.estado, onOperar: onOperar, onDeshacer: operaciones.deshacer, onCerrarAviso: operaciones.cerrarAviso }} onAlternarVersiones={d.alternarVersiones} onAlternarQuitados={d.alternarQuitados} onAlternarInfo={d.alternarInfo} onReintentar={d.recargar} />
       </div>
       {aviso.dialogoAbierto && <DialogoSalida textos={{ mensaje: TEXTOS_SUBIDA.avisoSalida, seguir: TEXTOS_SUBIDA.seguirSubiendo, salir: TEXTOS_SUBIDA.salirYCancelar }} onSeguir={aviso.seguir} onSalir={aviso.salir} />}
     </div>

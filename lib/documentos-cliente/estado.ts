@@ -78,6 +78,8 @@ export function reducirDocumentos(s: EstadoDocumentos, e: EventoDocumentos): Est
 }
 
 function fallar(s: EstadoDocumentos, tipo: TipoErrorDocumentos): EstadoDocumentos {
+  // C1: sin sesión o sin acceso al proyecto la lista vieja NO se conserva: seguiría ofreciendo botones que ya no se pueden usar (la lista ya no trae permisos).
+  if (tipo === "sesion" || tipo === "sin_acceso") return { ...s, fase: "error", datos: null, error: tipo, errorRecarga: null, recargando: false };
   if (s.datos) return { ...s, fase: "listo", errorRecarga: tipo, recargando: false };
   return { ...s, fase: "error", error: tipo, recargando: false };
 }

@@ -42,8 +42,8 @@ describe("un solo adaptador con fetch de escritura y Storage", () => {
     expect(a).toMatch(/`\$\{base\}\/solicitar-subida`/);
     expect(a).toMatch(/`\$\{base\}\/registrar`/);
   });
-  it("sin acciones de gestión (usar, quitar, restaurar, poner como actual, eliminar): son del corte C", () => {
-    for (const f of TODOS) expect(sinComentarios(leer(f)), f).not.toMatch(/accion:\s*["'](usar|quitar|restaurar|poner_vigente|eliminar)|confirmar:\s*true/);
+  it("sin «poner como actual» ni «eliminar» (son de C2); usar, quitar y restaurar entran en C1", () => {
+    for (const f of TODOS) expect(sinComentarios(leer(f)), f).not.toMatch(/accion:\s*["'](poner_vigente|eliminar)|confirmar:\s*true/);
   });
   it("ningún archivo toca un modelo ni rutas que lo llamen", () => {
     for (const f of TODOS) expect(sinComentarios(leer(f)), f).not.toMatch(/anthropic|claude|generate-|\/api\/moddulo\/chat|autorizarIA|messages\.create/i);
@@ -214,7 +214,7 @@ describe("1.4: los botones de la subida miden 44 px en TODOS los anchos", () => 
 describe("Parte 2: placa y encabezado del listado", () => {
   const l = sinComentarios(leer(LISTA));
   it("la frase es el h2 del listado, dentro de la placa suave, con peso medio (no negritas) y color primario, SIN aspecto de enlace", () => {
-    expect(l).toMatch(/<div className="rounded-lg bg-blue-eske\/10 px-4 py-3">\s*<h2 id=\{idTitulo\} className="m-0 text-base font-medium text-bluegreen-eske dark:text-blue-eske-30">\{vista\.subtitulo\}<\/h2>/);
+    expect(l).toMatch(/<div className="rounded-lg bg-blue-eske\/10 px-4 py-3">\s*<h2 id=\{idTitulo\} ref=\{encabezado\} tabIndex=\{-1\} className="m-0 text-base font-medium text-bluegreen-eske dark:text-blue-eske-30">\{vista\.subtitulo\}<\/h2>/);
     expect(l).not.toMatch(/underline|cursor-pointer|→|›|<a\b/);
   });
   it("el listado queda asociado a ese encabezado (aria-labelledby) y el nivel no salta: h1 de la página → h2", () => {
@@ -273,7 +273,7 @@ describe("H-V206: el enlace «Documentos» tiene nombre accesible a 360 px", () 
 
 describe("la carpeta no creció de más", () => {
   it("la página y los hooks siguen siendo archivos de la pantalla (sin lógica de cola en la página)", () => {
-    expect(readdirSync(DIR).sort()).toEqual(["adaptadorSubida.ts", "page.tsx", "textoServidor.ts", "useDocumentosProyecto.ts", "useSubidaDocumentos.ts"]);
+    expect(readdirSync(DIR).sort()).toEqual(["adaptadorOperaciones.ts", "adaptadorSubida.ts", "page.tsx", "textoServidor.ts", "useDocumentosProyecto.ts", "useOperacionesDocumentos.ts", "useSubidaDocumentos.ts"]);
     expect(sinComentarios(leer(PAGINA))).not.toMatch(/reducirCola|procesarArchivo/);
   });
 });

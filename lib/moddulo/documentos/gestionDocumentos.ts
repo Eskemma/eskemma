@@ -75,6 +75,8 @@ interface VersionLista {
 }
 interface FilaVigente {
   docId: string;
+  /** C1: nombre-CLAVE (el que une las versiones de un documento: sin mayúsculas ni acentos, con extensión). Es solo una transformación del nombre que ya se muestra: ningún uid, proyecto ni hash. Estable aunque cambie la versión actual. */
+  clave: string;
   nombre: string;
   version: number;
   fecha: string;
@@ -90,6 +92,7 @@ interface FilaVigente {
   versiones: VersionLista[];
 }
 interface FilaQuitada {
+  clave: string;
   nombre: string;
   /** Un nombre SIN versión vigente: sus versiones quitadas y anteriores, de la más nueva a la más vieja. */
   versiones: VersionLista[];
@@ -149,6 +152,7 @@ export async function listarDocumentos(p: { proyectoId: string; uid: string }, d
       const estado = vigente.tieneTexto ? "listo" : "solo_imagen";
       documentos.push({
         docId: vigente.docId,
+        clave: vigente.nombreClave,
         nombre: vigente.nombre,
         version: vigente.version,
         fecha: fechaIso(vigente.creadoEnMs),
@@ -160,7 +164,7 @@ export async function listarDocumentos(p: { proyectoId: string; uid: string }, d
         versiones: ordenado.filter((x) => x !== vigente).map(version),
       });
     } else {
-      quitados.push({ nombre: ordenado[0].nombre, versiones: ordenado.map(version) });
+      quitados.push({ clave: ordenado[0].nombreClave, nombre: ordenado[0].nombre, versiones: ordenado.map(version) });
     }
   }
   documentos.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));

@@ -83,3 +83,20 @@ describe("desplegables", () => {
     expect(e.datos).toBe(datos);
   });
 });
+
+describe("C1: sin sesión o sin acceso, la lista vieja NO se conserva (los botones ya no servirían)", () => {
+  const conDatos = () => {
+    let e = reducirDocumentos(ESTADO_INICIAL_DOCUMENTOS, { t: "cargar", n: 1 });
+    e = reducirDocumentos(e, { t: "respuesta", n: 1, status: 200, cuerpo: respuestaDeEjemplo() });
+    return reducirDocumentos(e, { t: "cargar", n: 2 });
+  };
+  it("un 404 (ya no colaboras) o un 401 en la recarga dejan el estado de error y SIN datos", () => {
+    for (const [status, error] of [[404, "sin_acceso"], [401, "sesion"]] as const) {
+      const e = reducirDocumentos(conDatos(), { t: "respuesta", n: 2, status, cuerpo: null });
+      expect(e, String(status)).toMatchObject({ fase: "error", datos: null, error, errorRecarga: null });
+    }
+  });
+  it("un fallo de red o un 500 SÍ conservan la lista (como antes)", () => {
+    expect(reducirDocumentos(conDatos(), { t: "respuesta", n: 2, status: 500, cuerpo: null })).toMatchObject({ fase: "listo", errorRecarga: "no_cargo" });
+  });
+});

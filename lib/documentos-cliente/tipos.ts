@@ -11,6 +11,8 @@ export interface VersionLista {
 }
 export interface FilaVigente {
   docId: string;
+  /** Nombre-clave estable (C1). Un servidor anterior no lo trae: se usa el nombre en minúsculas. */
+  clave: string;
   nombre: string;
   version: number;
   fecha: string;
@@ -23,6 +25,7 @@ export interface FilaVigente {
   versiones: VersionLista[];
 }
 export interface FilaQuitada {
+  clave: string;
   nombre: string;
   versiones: VersionLista[];
 }
@@ -83,14 +86,14 @@ export function normalizarRespuestaLista(x: unknown): RespuestaLista | null {
     const vs = versiones(d.versiones);
     if (!vs) return null;
     const avisos = Array.isArray(d.avisos) ? d.avisos.filter((a): a is { texto: string } => esObjeto(a) && esTexto(a.texto)).map((a) => ({ texto: a.texto })) : [];
-    documentos.push({ docId: d.docId, nombre: d.nombre, version: d.version, fecha: d.fecha, estado: d.estado, usar: d.usar, estadoTexto: d.estadoTexto, avisos, versiones: vs, ...(d.paginas !== undefined ? { paginas: d.paginas } : {}) });
+    documentos.push({ docId: d.docId, clave: esTexto(d.clave) && d.clave !== "" ? d.clave : d.nombre.toLowerCase(), nombre: d.nombre, version: d.version, fecha: d.fecha, estado: d.estado, usar: d.usar, estadoTexto: d.estadoTexto, avisos, versiones: vs, ...(d.paginas !== undefined ? { paginas: d.paginas } : {}) });
   }
   const quitados: FilaQuitada[] = [];
   for (const q of x.quitados) {
     if (!esObjeto(q) || !esTexto(q.nombre)) return null;
     const vs = versiones(q.versiones);
     if (!vs) return null;
-    quitados.push({ nombre: q.nombre, versiones: vs });
+    quitados.push({ clave: esTexto(q.clave) && q.clave !== "" ? q.clave : q.nombre.toLowerCase(), nombre: q.nombre, versiones: vs });
   }
   const p = esObjeto(x.permisos) ? x.permisos : {};
   const pendientes = Array.isArray(x.eliminacionesPendientes)

@@ -91,13 +91,13 @@ describe("seguridad y alcance del corte A", () => {
       }
     }
   });
-  it("SOLO LECTURA: un único fetch (la lista, GET sin escritura), sin Storage, sin POST ni acciones de gestión", () => {
+  it("SOLO LECTURA (los archivos de la lista y su hook; las operaciones tienen su propio adaptador desde C1): un único fetch (la lista, GET sin escritura), sin Storage, sin POST ni «poner como actual»/«eliminar»", () => {
     const todo = NUEVOS.map((f) => sinComentarios(leer(f))).join("\n");
     expect((todo.match(/fetch\(/g) ?? []).length).toBe(1);
     expect(sinComentarios(leer(HOOK))).toMatch(/fetch\(`\/api\/moddulo\/projects\/\$\{[^}]+\}\/documentos`/);
     expect(todo).not.toMatch(/method:\s*["']?(POST|PUT|PATCH|DELETE)/i);
     expect(todo).not.toMatch(/uploadMedia|getDownloadURL|uploadBytes|firebase\/storage|solicitar-subida|\/registrar/);
-    expect(todo).not.toMatch(/accion:\s*["'](usar|quitar|restaurar|poner_vigente|eliminar)/);
+    expect(todo).not.toMatch(/accion:\s*["'](poner_vigente|eliminar)/);
     expect(todo).not.toMatch(/from "@\/lib\/moddulo\/documentos\//);
   });
   it("la capa genérica no importa React, Firebase, next ni nada de Moddulo", () => {

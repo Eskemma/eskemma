@@ -9,10 +9,16 @@ export interface OpcionesVista {
   /** Formatea una fecha ISO para mostrar (por omisión, el navegador en es-MX). */
   formatearFecha?: (iso: string) => string;
   umbralEliminacionSeg?: number;
+  /** Recorta el nombre para mensajes y nombres accesibles (C1; en Moddulo, `nombreParaMostrar`). Por omisión no recorta. */
+  formatearNombre?: (nombre: string) => string;
 }
 
 export interface VersionVista {
   clave: string;
+  docId: string;
+  numero: number;
+  /** Botón que lleva esta versión (solo si quien mira puede gestionar): «quitar» una anterior de un nombre con actual, «restaurar» una quitada. */
+  accion: "quitar" | "restaurar" | null;
   meta: string;
   estadoTexto: string;
   estado: "anterior" | "quitado";
@@ -26,7 +32,13 @@ export interface VersionesVista {
 }
 export interface FilaVista {
   clave: string;
+  /** `docId` de la versión actual (lo que se manda al servidor). */
+  docId: string;
   nombre: string;
+  /** Nombre recortado para mensajes y nombres accesibles; el completo solo va en el `title`. */
+  nombreCorto: string;
+  /** Interruptor «Usar» y botón «Quitar»: solo si quien mira puede gestionar. `usar` = valor actual. */
+  gestion: { usar: boolean } | null;
   meta: string;
   estado: "listo" | "solo_imagen" | "no_usar";
   estadoTexto: string;
@@ -37,6 +49,7 @@ export interface FilaVista {
 export interface QuitadoVista {
   clave: string;
   nombre: string;
+  nombreCorto: string;
   versionesTexto: string;
   versiones: VersionVista[];
 }
@@ -84,13 +97,20 @@ export const formatearFechaPorOmision = (iso: string): string => {
 function metaDe(version: number, paginas: number | undefined, fecha: string, fmt: (iso: string) => string): string {
   return [T.version(version), ...(paginas !== undefined ? [T.pagina(paginas)] : []), fmt(fecha)].join(" · ");
 }
-const versionVista = (v: VersionLista, fmt: (iso: string) => string): VersionVista => ({ clave: v.docId, meta: metaDe(v.version, v.paginas, v.fecha, fmt), estadoTexto: v.estadoTexto, estado: v.estado });
+function versionVista(v: VersionLista, fmt: (iso: string) => string, gestionar: boolean, conActual: boolean): VersionVista {
+  // «Poner como actual» llega en C2. Una versión «anterior» de un nombre SIN actual (grupo «Quitados») no tiene botón en C1.
+  const accion = !gestionar ? null : v.estado === "quitado" ? "restaurar" : conActual ? "quitar" : null;
+  return { clave: v.docId, docId: v.docId, numero: v.version, accion, meta: metaDe(v.version, v.paginas, v.fecha, fmt), estadoTexto: v.estadoTexto, estado: v.estado };
+}
 
-function filaVista(f: FilaVigente, abiertas: string[], fmt: (iso: string) => string): FilaVista {
+function filaVista(f: FilaVigente, abiertas: string[], fmt: (iso: string) => string, nom: (n: string) => string, gestionar: boolean): FilaVista {
   const n = f.versiones.length;
   return {
-    clave: f.docId,
+    clave: f.clave,
+    docId: f.docId,
     nombre: f.nombre,
+    nombreCorto: nom(f.nombre),
+    gestion: gestionar ? { usar: f.usar } : null,
     meta: metaDe(f.version, f.paginas, f.fecha, fmt),
     estado: !f.usar ? "no_usar" : f.estado,
     estadoTexto: f.estadoTexto,
@@ -99,10 +119,10 @@ function filaVista(f: FilaVigente, abiertas: string[], fmt: (iso: string) => str
     versiones:
       n === 0
         ? null
-        : { abierto: abiertas.includes(f.docId), etiqueta: n === 1 ? T.versionesUna : T.versionesVarias(n), etiquetaAccesible: T.versionesDe(f.nombre), items: f.versiones.map((v) => versionVista(v, fmt)) },
+        : { abierto: abiertas.includes(f.clave), etiqueta: n === 1 ? T.versionesUna : T.versionesVarias(n), etiquetaAccesible: T.versionesDe(nom(f.nombre)), items: f.versiones.map((v) => versionVista(v, fmt, gestionar, true)) },
   };
 }
-const quitadoVista = (q: FilaQuitada, fmt: (iso: string) => string): QuitadoVista => ({ clave: q.nombre, nombre: q.nombre, versionesTexto: T.quitadosVersiones(q.versiones.length), versiones: q.versiones.map((v) => versionVista(v, fmt)) });
+const quitadoVista = (q: FilaQuitada, fmt: (iso: string) => string, nom: (n: string) => string, gestionar: boolean): QuitadoVista => ({ clave: q.clave, nombre: q.nombre, nombreCorto: nom(q.nombre), versionesTexto: T.quitadosVersiones(q.versiones.length), versiones: q.versiones.map((v) => versionVista(v, fmt, gestionar, false)) });
 
 function avisosDeCupo(r: RespuestaLista): AvisoCupoVista[] {
   const salida: AvisoCupoVista[] = [];
@@ -115,6 +135,7 @@ function avisosDeCupo(r: RespuestaLista): AvisoCupoVista[] {
 export function vistaDeLista(s: EstadoDocumentos, o: OpcionesVista = {}): VistaPantalla {
   const fmt = o.formatearFecha ?? formatearFechaPorOmision;
   const umbral = o.umbralEliminacionSeg ?? UMBRAL_ELIMINACION_A_MEDIAS_SEG;
+  const nom = o.formatearNombre ?? ((n: string) => n);
   if (s.fase === "sin_acceso_rol") return { tipo: "sin_acceso_rol", titulo: T.titulo, mensaje: T.sinAccesoRol };
   if (s.fase === "error" || (s.fase !== "listo" && s.error)) {
     const tipo = s.error ?? "no_cargo";
@@ -144,7 +165,7 @@ export function vistaDeLista(s: EstadoDocumentos, o: OpcionesVista = {}): VistaP
     }),
     avisoNoUsar: r.aviso && r.documentos.some((d) => !d.usar) ? r.aviso : null,
     vacia: r.documentos.length === 0 && r.quitados.length === 0 ? T.vacia : null,
-    filas: r.documentos.map((d) => filaVista(d, s.versionesAbiertas, fmt)),
-    quitados: r.quitados.length === 0 ? null : { titulo: T.quitadosTitulo(r.quitados.length), abierto: s.quitadosAbiertos, cantidad: r.quitados.length, items: r.quitados.map((q) => quitadoVista(q, fmt)) },
+    filas: r.documentos.map((d) => filaVista(d, s.versionesAbiertas, fmt, nom, permisos.gestionar)),
+    quitados: r.quitados.length === 0 ? null : { titulo: T.quitadosTitulo(r.quitados.length), abierto: s.quitadosAbiertos, cantidad: r.quitados.length, items: r.quitados.map((q) => quitadoVista(q, fmt, nom, permisos.gestionar)) },
   };
 }

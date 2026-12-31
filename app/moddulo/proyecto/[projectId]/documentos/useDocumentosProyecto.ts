@@ -4,7 +4,7 @@
 // Ningún `console.*` escribe nombres ni ids (solo se registra la CLASE del fallo de red).
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ESTADO_INICIAL_DOCUMENTOS, reducirDocumentos } from "@/lib/documentos-cliente/estado";
-import { normalizarRespuestaLista } from "@/lib/documentos-cliente/tipos";
+import { normalizarRespuestaLista, type RespuestaLista } from "@/lib/documentos-cliente/tipos";
 import type { RolProyecto } from "@/app/moddulo/components/RolProyectoContext";
 
 export interface AdaptadorLectura {
@@ -36,15 +36,15 @@ export function useDocumentosProyecto(projectId: string, rol: RolProyecto, adapt
     };
   }, []);
 
-  /** Recarga la lista. Devuelve el total de documentos guardados que muestra la respuesta (o `null` si no se pudo cargar): la subida lo usa para hablar con verdad de un resultado ambiguo. */
-  const cargar = useCallback((): Promise<number | null> => {
+  /** Recarga la lista y devuelve lo que contestó el servidor ya normalizado (o `null` si no se pudo cargar): la subida usa su total y las operaciones deciden con ella el caso ambiguo (C1). */
+  const cargarLista = useCallback((): Promise<RespuestaLista | null> => {
     const n = ++contador.current;
     despachar({ t: "cargar", n });
     return adaptador
       .listar(projectId)
       .then((r) => {
         if (vivo.current) despachar({ t: "respuesta", n, status: r.status, cuerpo: r.cuerpo });
-        return r.status === 200 ? (normalizarRespuestaLista(r.cuerpo)?.resumen.total ?? null) : null;
+        return r.status === 200 ? normalizarRespuestaLista(r.cuerpo) : null;
       })
       .catch((e: unknown) => {
         console.warn(`[documentos] listar fallo clase=${(e as { name?: string } | null)?.name ?? "desconocida"}`);
@@ -52,6 +52,8 @@ export function useDocumentosProyecto(projectId: string, rol: RolProyecto, adapt
         return null;
       });
   }, [adaptador, projectId]);
+  /** Igual que `cargarLista`, pero devuelve solo el total de documentos guardados (lo que usa la subida para hablar con verdad de un resultado ambiguo). */
+  const cargar = useCallback((): Promise<number | null> => cargarLista().then((l) => l?.resumen.total ?? null), [cargarLista]);
 
   useEffect(() => {
     // El rol cliente no incluye los documentos: ni se llama a la lista (responde 404 igual que a un ajeno, así que no se podría distinguir). Con el rol aún sin conocer, se espera.
@@ -66,6 +68,7 @@ export function useDocumentosProyecto(projectId: string, rol: RolProyecto, adapt
   return {
     estado,
     recargar: cargar,
+    recargarLista: cargarLista,
     alternarVersiones: (clave: string) => despachar({ t: "alternar_versiones", clave }),
     alternarQuitados: () => despachar({ t: "alternar_quitados" }),
     alternarInfo: () => despachar({ t: "alternar_info_total" }),

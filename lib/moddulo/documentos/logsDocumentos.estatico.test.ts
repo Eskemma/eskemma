@@ -162,6 +162,67 @@ describe("registros [documentos]", () => {
     expect(incumplen, "llamadas con más de un argumento o con «+»").toEqual([]);
     expect(revisadas).toBeGreaterThan(5);
   });
+  // docs-1b-C1 (pregunta 11): el revisor sigue el estado de las comillas SOLO dentro de cada línea. Una plantilla de varias líneas que contuviera «console.» lo confundiría; en la zona no hay ninguna.
+  // Esta alarma (un recorrido corto del archivo, NO el analizador completo) avisa si ese hueco llegara a abrirse: sigue plantillas con `${}` anidadas, cadenas y comentarios.
+  function plantillasMultilinea(src: string): string[] {
+    const salida: string[] = [];
+    const pila: Array<{ t: "plantilla"; ini: number } | { t: "expr"; llaves: number }> = [];
+    let i = 0;
+    while (i < src.length) {
+      const c = src[i];
+      const d = src[i + 1];
+      const tope = pila[pila.length - 1];
+      if (tope?.t === "plantilla") {
+        if (c === "\\") i += 2;
+        else if (c === "`") {
+          pila.pop();
+          const texto = src.slice(tope.ini, i + 1);
+          if (texto.includes("\n")) salida.push(texto);
+          i++;
+        } else if (c === "$" && d === "{") {
+          pila.push({ t: "expr", llaves: 0 });
+          i += 2;
+        } else i++;
+        continue;
+      }
+      if (c === "/" && d === "/") {
+        const f = src.indexOf("\n", i);
+        i = f < 0 ? src.length : f;
+      } else if (c === "/" && d === "*") {
+        const f = src.indexOf("*/", i + 2);
+        i = f < 0 ? src.length : f + 2;
+      } else if (c === '"' || c === "'") {
+        let j = i + 1;
+        while (j < src.length && src[j] !== c && src[j] !== "\n") j += src[j] === "\\" ? 2 : 1;
+        i = j + 1;
+      } else if (c === "`") {
+        pila.push({ t: "plantilla", ini: i });
+        i++;
+      } else {
+        if (tope?.t === "expr") {
+          if (c === "{") tope.llaves++;
+          else if (c === "}") {
+            if (tope.llaves === 0) pila.pop();
+            else tope.llaves--;
+          }
+        }
+        i++;
+      }
+    }
+    return salida;
+  }
+  it("la alarma detecta una plantilla de varias líneas con «console.», ignora las de una línea, las anidadas y los comentarios (prueba de la propia alarma)", () => {
+    expect(plantillasMultilinea("const a = `una\nlinea console.log(x)`;")[0]).toContain("console.log");
+    expect(plantillasMultilinea("const a = `una sola linea ${f(`x`)}`;\nconsole.log(1);")).toEqual([]);
+    expect(plantillasMultilinea("// un ` en un comentario\nconsole.log(1);\n/* otro ` */ const b = 'x';")).toEqual([]);
+    expect(plantillasMultilinea('const u = "http://x`"; const t = `a ${b ? `c` : "d"}\ne`;')).toHaveLength(1);
+  });
+  it("ninguna plantilla de VARIAS líneas de la zona de documentos contiene «console.» (alarma del hueco conocido del revisor)", () => {
+    for (const f of [...archivos("app"), ...archivos("lib")]) {
+      if (!ZONAS.some((z) => f.split("\\").join("/").startsWith(z))) continue;
+      for (const m of plantillasMultilinea(readFileSync(f, "utf8"))) expect(m, f).not.toContain("console.");
+    }
+  });
   it("la línea de ingesta con CADA resultado del vocabulario cerrado no contiene nombres de muestra, ids ni «subidas/»", () => {
     // Mayúsculas/minúsculas EXACTAS y sin «Escaneo» a secas: `resultado=escaneo_pendiente` es texto FIJO del vocabulario y un grep sin distinguir mayúsculas lo marcaba como «coincidencia».
     const sospechoso = /Informe con|Escaneo sint|Extension eng|Demasiado grande|Nota \d{2}|d_[0-9a-f]{24}|subidas\/|c4c-prueba/;

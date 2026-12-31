@@ -14,7 +14,7 @@ const lista = (r: RespuestaLista, extra: Partial<EstadoDocumentos> = {}, umbral?
   return v;
 };
 const doc = (n: number, o: Partial<RespuestaLista["documentos"][number]> = {}) => ({
-  docId: `d_${String(n).padStart(24, "0")}`, nombre: `Doc ${n}.pdf`, version: 1, fecha: "2026-12-20T12:00:00.000Z", estado: "listo" as const, usar: true, estadoTexto: "Listo", avisos: [], versiones: [], ...o,
+  docId: `d_${String(n).padStart(24, "0")}`, clave: `doc ${n}.pdf`, nombre: `Doc ${n}.pdf`, version: 1, fecha: "2026-12-20T12:00:00.000Z", estado: "listo" as const, usar: true, estadoTexto: "Listo", avisos: [], versiones: [], ...o,
 });
 
 describe("carga, error y acceso", () => {
@@ -48,10 +48,10 @@ describe("por rol (los permisos vienen del servidor; la pantalla solo oculta)", 
     expect(lista(respuestaDeEjemplo({ permisos: COCONSULTOR })).soloVer).toBeNull();
     expect(lista(respuestaDeEjemplo({ permisos: ANALISTA })).soloVer).toBe("Puedes ver los documentos, pero no modificarlos.");
   });
-  it("las eliminaciones pendientes solo existen si el servidor las trae (la dueña); en el corte A NINGUNA vista lleva botones ni acciones", () => {
+  it("las eliminaciones pendientes solo existen si el servidor las trae (la dueña); C1 agrega usar/quitar/restaurar pero NINGUNA vista lleva todavía eliminar, poner como actual ni subir", () => {
     const v = lista(respuestaDeEjemplo({ permisos: DUENA, documentos: [doc(1, { versiones: [{ docId: "d_x", version: 1, fecha: "2026-12-01T00:00:00Z", estado: "anterior", estadoTexto: "Versión anterior" }] })] }));
     const claves = (x: unknown): string[] => (x && typeof x === "object" ? Object.entries(x as object).flatMap(([k, val]) => [k, ...claves(val)]) : []);
-    expect(claves(v).filter((k) => /accion|botones|eliminar|quitar|restaurar|subir|permiso/i.test(k))).toEqual([]);
+    expect(claves(v).filter((k) => /eliminar|poner|vigente|subir|permiso/i.test(k))).toEqual([]);
   });
   it("sin permisos en la respuesta (servidor anterior), se trata como analista: solo ver", () => {
     const { permisos: _p, ...sinPermisos } = respuestaDeEjemplo();
@@ -70,21 +70,21 @@ describe("estados de la lista", () => {
     }
   });
   it("con quitados pero sin documentos NO es «vacía»", () => {
-    const v = lista(respuestaDeEjemplo({ documentos: [], quitados: [{ nombre: "Q.pdf", versiones: [{ docId: "d_q", version: 1, fecha: "2026-12-01T00:00:00Z", estado: "quitado", estadoTexto: "Quitado" }] }], resumen: { visibles: 0, total: 1 } }));
+    const v = lista(respuestaDeEjemplo({ documentos: [], quitados: [{ clave: "q.pdf", nombre: "Q.pdf", versiones: [{ docId: "d_q", version: 1, fecha: "2026-12-01T00:00:00Z", estado: "quitado", estadoTexto: "Quitado" }] }], resumen: { visibles: 0, total: 1 } }));
     expect(v.vacia).toBeNull();
     expect(v.quitados).toMatchObject({ titulo: "Quitados (1)", abierto: false, cantidad: 1 });
   });
-  it("los 5 estados exactos del servidor: Listo, Solo imagen, No se usa, Quitado y Versión anterior; el «No se usa» manda sobre el de lectura", () => {
+  it("los 5 estados exactos del servidor: Listo, Solo imagen, No usar, Quitado y Versión anterior; el «No usar» manda sobre el de lectura", () => {
     const v = lista(respuestaDeEjemplo({
       documentos: [
         doc(1),
         doc(2, { estado: "solo_imagen", estadoTexto: "Solo imagen: aún no se puede leer" }),
-        doc(3, { usar: false, estadoTexto: "No se usa" }),
+        doc(3, { usar: false, estadoTexto: "No usar" }),
         doc(4, { versiones: [{ docId: "d_a", version: 1, fecha: "2026-11-01T00:00:00Z", estado: "anterior", estadoTexto: "Versión anterior" }, { docId: "d_b", version: 0, fecha: "2026-10-01T00:00:00Z", estado: "quitado", estadoTexto: "Quitado" }] }),
       ],
       resumen: { visibles: 4, total: 6 },
-    }), { versionesAbiertas: ["d_000000000000000000000004"] });
-    expect(v.filas.map((f) => [f.estado, f.estadoTexto])).toEqual([["listo", "Listo"], ["solo_imagen", "Solo imagen: aún no se puede leer"], ["no_usar", "No se usa"], ["listo", "Listo"]]);
+    }), { versionesAbiertas: ["doc 4.pdf"] });
+    expect(v.filas.map((f) => [f.estado, f.estadoTexto])).toEqual([["listo", "Listo"], ["solo_imagen", "Solo imagen: aún no se puede leer"], ["no_usar", "No usar"], ["listo", "Listo"]]);
     expect(v.filas[3].versiones).toMatchObject({ abierto: true, etiqueta: "2 versiones anteriores" });
     expect(v.filas[3].versiones?.items.map((i) => i.estadoTexto)).toEqual(["Versión anterior", "Quitado"]);
   });
@@ -104,7 +104,7 @@ describe("estados de la lista", () => {
   });
   it("aviso fijo de «no usar»: solo si hay algún documento que no se usa", () => {
     expect(lista(respuestaDeEjemplo()).avisoNoUsar).toBeNull();
-    expect(lista(respuestaDeEjemplo({ documentos: [doc(1, { usar: false, estadoTexto: "No se usa" })] })).avisoNoUsar).toBe("Un documento marcado «no usar» se queda aquí, pero ningún análisis lo lee.");
+    expect(lista(respuestaDeEjemplo({ documentos: [doc(1, { usar: false, estadoTexto: "No usar" })] })).avisoNoUsar).toBe("Los documentos marcados «no usar» se quedan en la lista.");
   });
 });
 
