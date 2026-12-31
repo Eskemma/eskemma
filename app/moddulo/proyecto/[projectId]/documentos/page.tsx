@@ -10,6 +10,8 @@ import ListaDocumentos from "@/app/components/shared/documentos/ListaDocumentos"
 import SubidaDocumentos from "@/app/components/shared/documentos/SubidaDocumentos";
 import { useAvisoSalida } from "@/app/components/shared/documentos/useAvisoSalida";
 import { useRolProyecto, useRutaAnterior } from "@/app/moddulo/components/RolProyectoContext";
+import type { AccionDocumento, OrigenOperacion } from "@/lib/documentos-cliente/operaciones";
+import { TEXTOS_OPERACIONES } from "@/lib/documentos-cliente/textosOperaciones";
 import { TEXTOS_SUBIDA } from "@/lib/documentos-cliente/textosSubida";
 import { vistaDeLista } from "@/lib/documentos-cliente/vista";
 import { documentosPantallaVisible } from "@/lib/moddulo/documentosPantalla";
@@ -32,13 +34,19 @@ function Documentos() {
   const d = useDocumentosProyecto(projectId, rol);
   const subida = useSubidaDocumentos(projectId, d.estado.datos, d.recargar);
   const navegar = useCallback((ruta: string) => router.push(ruta), [router]);
-  const aviso = useAvisoSalida(subida.hayTrabajo, navegar);
   const operaciones = useOperacionesDocumentos(projectId, d.recargarLista);
+  // El diálogo de salida cuenta también las operaciones en curso (C2). Con subidas manda el texto de las subidas («se cancelan»); con solo operaciones, el suyo (se terminan de guardar, pero no se vería el resultado).
+  const aviso = useAvisoSalida(subida.hayTrabajo || operaciones.hayOperaciones, navegar);
+  const textosSalida = subida.hayTrabajo
+    ? { mensaje: TEXTOS_SUBIDA.avisoSalida, seguir: TEXTOS_SUBIDA.seguirSubiendo, salir: TEXTOS_SUBIDA.salirYCancelar }
+    : { mensaje: TEXTOS_OPERACIONES.salidaOperaciones, seguir: TEXTOS_OPERACIONES.esperar, salir: TEXTOS_OPERACIONES.salir };
   const vista = vistaDeLista(d.estado, { formatearNombre: formatearNombreDocumento });
 
-  const onOperar = (p: { accion: "usar" | "quitar" | "restaurar"; usar?: boolean; docId: string; clave: string; nombre: string; origen: "fila" | "version" | "quitados" | "aviso" }) => {
+  const onOperar = (p: { accion: AccionDocumento; usar?: boolean; version?: number; docId: string; clave: string; nombre: string; origen: OrigenOperacion }) => {
     if (p.accion === "usar") operaciones.usar(p, p.usar === true);
     else if (p.accion === "quitar") operaciones.quitar(p);
+    else if (p.accion === "poner_vigente") operaciones.ponerComoActual(p);
+    else if (p.accion === "eliminar") operaciones.eliminar(p);
     else operaciones.restaurar(p);
   };
 
@@ -69,9 +77,9 @@ function Documentos() {
           </button>
         </div>
         <SubidaDocumentos vista={subida.vista} accept={subida.accept} onElegir={subida.elegir} onQuitar={subida.quitar} onDescartar={subida.descartar} onReintentar={subida.reintentar} onLimpiar={subida.limpiar} />
-        <ListaDocumentos vista={vista} ops={{ ...operaciones.estado, onOperar: onOperar, onDeshacer: operaciones.deshacer, onCerrarAviso: operaciones.cerrarAviso }} onAlternarVersiones={d.alternarVersiones} onAlternarQuitados={d.alternarQuitados} onAlternarInfo={d.alternarInfo} onReintentar={d.recargar} />
+        <ListaDocumentos vista={vista} ops={{ ...operaciones.estado, onOperar, onDeshacer: operaciones.deshacer, onCerrarAviso: operaciones.cerrarAviso, onPedirEliminar: operaciones.pedirEliminar, onConfirmarEliminar: operaciones.confirmarEliminar, onCancelarEliminar: operaciones.cancelarEliminar }} onAlternarVersiones={d.alternarVersiones} onAlternarQuitados={d.alternarQuitados} onAlternarInfo={d.alternarInfo} onReintentar={d.recargar} />
       </div>
-      {aviso.dialogoAbierto && <DialogoSalida textos={{ mensaje: TEXTOS_SUBIDA.avisoSalida, seguir: TEXTOS_SUBIDA.seguirSubiendo, salir: TEXTOS_SUBIDA.salirYCancelar }} onSeguir={aviso.seguir} onSalir={aviso.salir} />}
+      {aviso.dialogoAbierto && <DialogoSalida textos={textosSalida} onSeguir={aviso.seguir} onSalir={aviso.salir} />}
     </div>
   );
 }

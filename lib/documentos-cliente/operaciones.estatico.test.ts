@@ -49,9 +49,12 @@ describe("botones de la lista", () => {
   it("el interruptor es role=switch con aria-checked", () => {
     expect(lista).toMatch(/role="switch" aria-checked=\{f\.gestion\.usar\}/);
   });
-  it("UNA sola región viva para el resultado y su «Deshacer», siempre montada, sin temporizador; los errores van en la fila con role=alert", () => {
+  it("UNA sola región viva con SOLO el texto del resultado, siempre montada; «Deshacer» y «Cerrar» van FUERA de ella (A3); sin temporizador; los errores van en la fila con role=alert", () => {
     expect((lista.match(/aria-live="polite" aria-atomic="true"/g) ?? []).length).toBe(1);
-    expect(lista).toMatch(/<div role="status" aria-live="polite" aria-atomic="true">\s*\{ops\.aviso && \(/);
+    expect(lista).toMatch(/<span role="status" aria-live="polite" aria-atomic="true">\{ops\.aviso\?\.texto\}<\/span>/);
+    // Los botones NO están dentro del `<span role="status">` (que solo contiene el texto).
+    const region = lista.slice(lista.indexOf('<span role="status" aria-live="polite" aria-atomic="true">'));
+    expect(region.slice(0, region.indexOf("</span>"))).not.toMatch(/<button/);
     expect((lista.match(/role="alert"/g) ?? []).length).toBeGreaterThanOrEqual(3);
     for (const f of [LISTA, HOOK, "lib/documentos-cliente/operaciones.ts", "lib/documentos-cliente/ejecutarOperacion.ts"]) expect(sinComentarios(leer(f)), f).not.toMatch(/setTimeout\(\(\) => .*cerrar|ocultarAviso|autoCerrar/);
   });
@@ -61,8 +64,13 @@ describe("botones de la lista", () => {
     expect(lista).toMatch(/ref=\{encabezado\} tabIndex=\{-1\}/);
     expect((lista.match(/tabIndex=\{-1\}/g) ?? []).length).toBeGreaterThanOrEqual(3);
   });
-  it("sin `window.confirm` ni «Poner como actual» / «Eliminar» (son de C2)", () => {
-    expect(lista).not.toMatch(/confirm\(|poner_vigente|eliminar|Eliminar|Poner como actual/);
+  it("sin `window.confirm`; C2: «Poner como actual», «Eliminar definitivamente» (con diálogo propio) y «Terminar de eliminar» entran por el mismo patrón", () => {
+    expect(lista).not.toMatch(/confirm\(/);
+    expect(lista).toMatch(/accion: "poner_vigente"/);
+    expect(lista).toMatch(/TO\.ponerDe\(nombreCorto, v\.numero\)/);
+    expect(lista).toMatch(/TO\.eliminarDe\(/);
+    expect(lista).toMatch(/TO\.terminarEliminarDe\(/);
+    expect(lista).toMatch(/<DialogoConfirmar/);
   });
 });
 
@@ -83,9 +91,11 @@ describe("textos: ninguno promete ni niega que un análisis lea el documento (H-
     expect(TEXTOS_OPERACIONES.usarSi("X")).toBe("Marcamos «X» para usar.");
     expect(TEXTOS_OPERACIONES.usarNo("X")).toBe("Marcamos «X» como «no usar». Se queda en la lista.");
   });
-  it("el texto de `restaurado_anterior` nombra «Poner como actual» (botón de C2; la pantalla sigue apagada y C2 llega antes de encenderla)", () => {
+  it("el texto de restaurar sobre un nombre con actual nombra «Poner como actual» y ese botón EXISTE con ese mismo rótulo (C2, H-V224 resuelto)", () => {
     expect(TEXTOS_GESTION.restaurado_anterior).toContain("«Poner como actual»");
-    expect(TEXTOS_OPERACIONES.restauradoAnteriorRespaldo("X")).toContain("«Poner como actual»");
+    expect(TEXTOS_OPERACIONES.restauradoAnterior("X")).toContain("«X»");
+    expect(TEXTOS_OPERACIONES.restauradoAnterior("X")).toContain(`«${TEXTOS_OPERACIONES.ponerComoActual}»`);
+    expect(leer(LISTA)).toContain("TO.ponerComoActual");
   });
 });
 
@@ -99,19 +109,24 @@ describe("la vista: permisos, clave estable y nombres recortados", () => {
     documentos: [{ ...respuestaDeEjemplo().documentos[0], versiones: [{ docId: "d_a", version: 1, fecha: "2026-12-01T00:00:00Z", estado: "anterior" as const, estadoTexto: "Versión anterior" }, { docId: "d_q", version: 0, fecha: "2026-11-01T00:00:00Z", estado: "quitado" as const, estadoTexto: "Quitado" }] }],
     quitados: [{ clave: "viejo.pdf", nombre: "Viejo.pdf", versiones: [{ docId: "d_x", version: 2, fecha: "2026-12-01T00:00:00Z", estado: "quitado" as const, estadoTexto: "Quitado" }, { docId: "d_y", version: 1, fecha: "2026-11-01T00:00:00Z", estado: "anterior" as const, estadoTexto: "Versión anterior" }] }],
   });
-  it("dueña y co-consultor: interruptor y «Quitar» en la actual, «Quitar» en las anteriores y «Restaurar» en las quitadas; una «anterior» de un nombre sin actual no tiene botón (C2)", () => {
-    for (const permisos of [DUENA, COCONSULTOR]) {
+  it("dueña y co-consultor: interruptor y «Quitar» en la actual, «Quitar» en las anteriores y «Restaurar» en las quitadas; «Poner como actual» en las anteriores y en las quitadas de un nombre con actual; solo la dueña elimina", () => {
+    for (const [permisos, eliminar] of [[DUENA, true], [COCONSULTOR, false]] as const) {
       const r = v({ ...conVersiones, permisos });
-      expect(r.filas[0].gestion).toEqual({ usar: true });
+      expect(r.filas[0].gestion).toEqual({ usar: true, eliminar });
       expect(r.filas[0].versiones?.items.map((i) => i.accion)).toEqual(["quitar", "restaurar"]);
+      expect(r.filas[0].versiones?.items.map((i) => i.poner)).toEqual([true, true]);
       expect(r.quitados?.items[0].versiones.map((i) => i.accion)).toEqual(["restaurar", null]);
+      // En un nombre SIN actual, restaurar ya la deja como actual: solo la «anterior» ofrece «Poner como actual».
+      expect(r.quitados?.items[0].versiones.map((i) => i.poner)).toEqual([false, true]);
+      expect(r.quitados?.items[0].eliminar).toBe(eliminar);
     }
   });
   it("analista: ningún botón (solo ver); la vista no lleva «eliminar» ni «poner como actual»", () => {
     const r = v({ ...conVersiones, permisos: ANALISTA });
     expect(r.filas[0].gestion).toBeNull();
-    expect(r.filas[0].versiones?.items.every((i) => i.accion === null)).toBe(true);
-    expect(r.quitados?.items[0].versiones.every((i) => i.accion === null)).toBe(true);
+    expect(r.filas[0].versiones?.items.every((i) => i.accion === null && !i.poner)).toBe(true);
+    expect(r.quitados?.items[0].versiones.every((i) => i.accion === null && !i.poner)).toBe(true);
+    expect(r.quitados?.items[0].eliminar).toBe(false);
   });
   it("la fila y la versión abierta se identifican por la CLAVE del nombre (no por el docId de la actual, que cambia)", () => {
     const l = respuestaDeEjemplo({ documentos: [{ ...respuestaDeEjemplo().documentos[0], clave: "informe.pdf" }] });

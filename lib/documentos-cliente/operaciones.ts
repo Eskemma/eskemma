@@ -3,8 +3,8 @@
 // servidor, búsqueda del estado de una versión en la lista (para el caso ambiguo) y a dónde va el foco. Puro: se prueba sin DOM (H-V58). C2 reutiliza todo esto para «Poner como actual» y «Eliminar».
 import type { RespuestaLista } from "./tipos";
 
-/** Las operaciones de C1. C2 agrega «poner_vigente» y «eliminar». */
-export type AccionDocumento = "usar" | "quitar" | "restaurar";
+/** Las operaciones sobre un documento. C2 agrega «poner_vigente» y «eliminar» (esta última siempre sobre TODAS las versiones del nombre; solo la persona dueña). */
+export type AccionDocumento = "usar" | "quitar" | "restaurar" | "poner_vigente" | "eliminar";
 export interface PeticionOperacion {
   accion: AccionDocumento;
   /** Solo para «usar»: el valor que se pide. */
@@ -20,7 +20,7 @@ export interface AdaptadorOperaciones {
 }
 
 /** Desde dónde se pidió (decide el foco). */
-export type OrigenOperacion = "fila" | "version" | "quitados" | "aviso";
+export type OrigenOperacion = "fila" | "version" | "quitados" | "aviso" | "pendiente";
 export type DestinoFoco = { tipo: "mismo_boton" } | { tipo: "deshacer" } | { tipo: "nombre"; clave: string } | { tipo: "encabezado" };
 
 /** Tiempo máximo que el cliente espera la respuesta de UNA operación. El servidor corta a los 20 s (`maxDuration`), así que casi siempre llega antes su respuesta o su corte; esto protege de una red colgada. */
@@ -65,6 +65,16 @@ export interface ResultadoOperacion {
   deshacer: Deshacer | null;
   foco: DestinoFoco;
 }
+/** El diálogo «Eliminar definitivamente» abierto: lo que se va a eliminar (el nombre completo, con todas sus versiones) y el error de la última vez (el error de una acción con diálogo va DENTRO del diálogo, que no se cierra). */
+export interface PedidoEliminar {
+  docId: string;
+  clave: string;
+  /** Nombre YA recortado para mostrar. */
+  nombre: string;
+  /** Cuántas versiones tiene el nombre (la actual, las anteriores y las quitadas). */
+  versiones: number;
+  error: string | null;
+}
 export interface EstadoOperaciones {
   /** Operaciones en curso, por nombre-clave. */
   enCurso: Record<string, { accion: AccionDocumento; docId: string }>;
@@ -72,17 +82,24 @@ export interface EstadoOperaciones {
   aviso: AvisoOperacion | null;
   /** Errores por fila. */
   errores: Record<string, string>;
+  /** Diálogo de «Eliminar definitivamente» abierto (o `null`). */
+  confirmando: PedidoEliminar | null;
   /** Cada cambio de foco lleva un número para que el mismo destino dos veces seguidas vuelva a enfocar. */
   foco: { destino: DestinoFoco; n: number } | null;
 }
-export const ESTADO_OPERACIONES_INICIAL: EstadoOperaciones = { enCurso: {}, aviso: null, errores: {}, foco: null };
+export const ESTADO_OPERACIONES_INICIAL: EstadoOperaciones = { enCurso: {}, aviso: null, errores: {}, confirmando: null, foco: null };
+
+/** Hay una operación en marcha (cuenta para el diálogo de salida: salir no la cancela, pero la persona no vería el resultado). */
+export const hayOperacionesEnCurso = (s: EstadoOperaciones): boolean => Object.keys(s.enCurso).length > 0;
 
 export type EventoOperaciones =
   | { t: "iniciar"; clave: string; docId: string; accion: AccionDocumento }
   | { t: "revisando"; texto: string }
   | { t: "terminar"; clave: string; resultado: ResultadoOperacion }
   | { t: "cerrar_aviso" }
-  | { t: "limpiar_error"; clave: string };
+  | { t: "limpiar_error"; clave: string }
+  | { t: "pedir_eliminar"; docId: string; clave: string; nombre: string; versiones: number }
+  | { t: "cancelar_eliminar" };
 
 export function reducirOperaciones(s: EstadoOperaciones, e: EventoOperaciones): EstadoOperaciones {
   switch (e.t) {
@@ -91,7 +108,8 @@ export function reducirOperaciones(s: EstadoOperaciones, e: EventoOperaciones): 
       if (s.enCurso[e.clave]) return s;
       const { [e.clave]: _viejo, ...errores } = s.errores;
       void _viejo;
-      return { ...s, enCurso: { ...s.enCurso, [e.clave]: { accion: e.accion, docId: e.docId } }, errores, aviso: null };
+      const confirmando = s.confirmando && s.confirmando.clave === e.clave ? { ...s.confirmando, error: null } : s.confirmando;
+      return { ...s, enCurso: { ...s.enCurso, [e.clave]: { accion: e.accion, docId: e.docId } }, errores, confirmando, aviso: null };
     }
     case "revisando":
       return { ...s, aviso: { texto: e.texto, deshacer: null } };
@@ -99,15 +117,26 @@ export function reducirOperaciones(s: EstadoOperaciones, e: EventoOperaciones): 
       const { [e.clave]: _hecho, ...enCurso } = s.enCurso;
       void _hecho;
       const r = e.resultado;
+      // Con el diálogo de eliminar abierto para ESTE nombre: un éxito lo cierra; un error se queda DENTRO del diálogo (no en la fila, que puede haber desaparecido).
+      const enDialogo = s.confirmando !== null && s.confirmando.clave === e.clave && s.enCurso[e.clave]?.accion === "eliminar";
       return {
         enCurso,
         aviso: r.nivel === "ok" ? { texto: r.texto, deshacer: r.deshacer } : null,
-        errores: r.nivel === "error" ? { ...s.errores, [e.clave]: r.texto } : s.errores,
+        errores: r.nivel === "error" && !enDialogo ? { ...s.errores, [e.clave]: r.texto } : s.errores,
+        confirmando: enDialogo ? (r.nivel === "ok" ? null : { ...s.confirmando!, error: r.texto }) : s.confirmando,
         foco: { destino: r.foco, n: (s.foco?.n ?? 0) + 1 },
       };
     }
     case "cerrar_aviso":
       return { ...s, aviso: null };
+    case "pedir_eliminar":
+      // Un nombre con una operación en curso no abre el diálogo (segunda capa del bloqueo).
+      if (s.enCurso[e.clave]) return s;
+      return { ...s, confirmando: { docId: e.docId, clave: e.clave, nombre: e.nombre, versiones: e.versiones, error: null } };
+    case "cancelar_eliminar":
+      // Con la petición en vuelo el diálogo no se cierra (ni con Cancelar, ni con Escape).
+      if (s.confirmando && s.enCurso[s.confirmando.clave]) return s;
+      return { ...s, confirmando: null };
     case "limpiar_error": {
       const { [e.clave]: _quitado, ...errores } = s.errores;
       void _quitado;
@@ -121,7 +150,7 @@ export function reducirOperaciones(s: EstadoOperaciones, e: EventoOperaciones): 
 export type Clasificada =
   | { t: "exito"; ya: boolean; estado: string | null }
   /** Un «no se hizo» que el servidor declara con un código conocido. `recargar`: la lista pudo quedar vieja (se recarga UNA vez; nunca en bucle). */
-  | { t: "fallo"; codigo: "sesion" | "permiso" | "acceso" | "documento_no_encontrado" | "solicitud_invalida" | "solo_vigente" | "lista_llena" | "se_esta_eliminando"; recargar: boolean }
+  | { t: "fallo"; codigo: "sesion" | "permiso" | "acceso" | "documento_no_encontrado" | "solicitud_invalida" | "solo_vigente" | "lista_llena" | "se_esta_eliminando" | "solo_duenio" | "eliminacion_incompleta"; recargar: boolean }
   /** No se sabe si el servidor escribió: 500, 502/503/504, corte de red o de tiempo, o una respuesta que no se entiende. */
   | { t: "ambiguo" };
 
@@ -132,13 +161,16 @@ export function clasificarRespuesta(r: RespuestaOperacion): Clasificada {
   const error = typeof cuerpo.error === "string" ? cuerpo.error : "";
   if (r.status === 200) return cuerpo.ok === true ? { t: "exito", ya: cuerpo.ya === true, estado: typeof cuerpo.estado === "string" ? cuerpo.estado : null } : { t: "ambiguo" };
   if (r.status === 401) return { t: "fallo", codigo: "sesion", recargar: false };
-  if (r.status === 403) return { t: "fallo", codigo: "permiso", recargar: true };
+  // 403 `solo_duenio`: la persona co-consultora no elimina (H-V221, decisión de producto abierta): el servidor lo dice con su texto.
+  if (r.status === 403) return error === "solo_duenio" ? { t: "fallo", codigo: "solo_duenio", recargar: true } : { t: "fallo", codigo: "permiso", recargar: true };
   if (r.status === 404) {
     if (error === "Proyecto no encontrado") return { t: "fallo", codigo: "acceso", recargar: true };
     if (error === "documento_no_encontrado") return { t: "fallo", codigo: "documento_no_encontrado", recargar: true };
     return { t: "ambiguo" };
   }
   if (r.status === 400 && error === "solicitud_invalida") return { t: "fallo", codigo: "solicitud_invalida", recargar: false };
+  // 500 `eliminacion_incompleta`: el servidor SÍ empezó (la lápida existe) y no pudo terminar; repetir «eliminar» lo completa. Es un «no terminó» declarado, no un caso ambiguo.
+  if (r.status === 500 && error === "eliminacion_incompleta") return { t: "fallo", codigo: "eliminacion_incompleta", recargar: true };
   if (r.status === 409 && (error === "solo_vigente" || error === "lista_llena" || error === "se_esta_eliminando")) return { t: "fallo", codigo: error, recargar: true };
   return { t: "ambiguo" };
 }
@@ -163,6 +195,13 @@ export function estadoDeDocId(lista: RespuestaLista, docId: string): EstadoEnLis
   return null;
 }
 
+/** Dónde está un NOMBRE según la lista (para el caso ambiguo de «eliminar»): vivo (fila o quitados), a medias (eliminaciones pendientes) o ausente. */
+export function nombreEnLista(lista: RespuestaLista, clave: string): "vivo" | "a_medias" | "ausente" {
+  if (lista.documentos.some((d) => d.clave === clave) || lista.quitados.some((q) => q.clave === clave)) return "vivo";
+  if (lista.eliminacionesPendientes.some((p) => p.clave === clave)) return "a_medias";
+  return "ausente";
+}
+
 /** Con el total guardado en el 90 % del tope o más (H-V191). */
 export const totalCerca = (l: RespuestaLista, fraccion: number): boolean => l.resumen.total >= Math.ceil(l.topes.total * fraccion);
 
@@ -173,6 +212,8 @@ export function dondeVaElFoco(p: { accion: AccionDocumento; exito: boolean; orig
   if (!p.exito) return { tipo: "mismo_boton" };
   if (p.accion === "usar") return { tipo: "mismo_boton" };
   if (p.accion === "quitar") return p.origen === "fila" ? { tipo: "deshacer" } : { tipo: "mismo_boton" };
-  // restaurar: la fila vuelve (o cambia de sitio): el foco va a su nombre.
+  // eliminar (también «terminar de eliminar»): la fila desaparece y el diálogo se cierra; el botón que lo abrió ya no existe: el foco va al encabezado de la lista (el resultado lo anuncia la región viva, una sola vez).
+  if (p.accion === "eliminar") return { tipo: "encabezado" };
+  // restaurar y poner como actual: la fila vuelve (o cambia de sitio): el foco va a su nombre.
   return { tipo: "nombre", clave: p.clave };
 }

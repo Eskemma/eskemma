@@ -22,10 +22,11 @@ describe("textos propios de la pantalla", () => {
     }
     for (const k of ["subtitulo", "cargando", "errorCarga", "errorSesion", "errorSinAcceso", "errorRecarga", "soloVer", "vacia", "infoTotal", "notaEscaneo", "sinAccesoRol"] as const) expect(T[k], k).toMatch(/[.…]$/);
   });
-  it("«aún» y «todavía» se CONSERVAN en el escaneo (decisión 6); el texto de «quedó a medias» no ofrece un botón que no existe", () => {
+  it("«aún» y «todavía» se CONSERVAN en el escaneo (decisión 6); el texto de «quedó a medias» (C2) dice qué pasó y que ya no aparece en la lista; el botón «Terminar de eliminar» lo pone la fila", () => {
     expect(T.notaEscaneo).toMatch(/todavía/);
-    expect(T.quedoAMedias("X")).toMatch(/Todavía no se puede terminar desde esta pantalla/);
-    expect(T.quedoAMedias("X")).not.toMatch(/Reintentar|botón/i);
+    expect(T.quedoAMedias("X")).toBe("Quedó a medias la eliminación de «X». Ya no aparece en la lista, pero no se terminó de borrar.");
+    expect(T.quedoAMedias("X")).not.toMatch(/Todavía no se puede terminar/);
+    expect(T.terminarNota).toBe("Terminar de eliminar no se puede deshacer.");
   });
   it("singular y plural", () => {
     expect(T.pagina(1)).toBe("1 página");

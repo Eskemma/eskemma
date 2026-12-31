@@ -36,6 +36,8 @@ export interface Permisos {
 }
 export interface EliminacionPendiente {
   docId: string;
+  /** Nombre-clave estable (C2). Un servidor anterior no lo trae: se usa el nombre en minúsculas. */
+  clave: string;
   nombre: string;
   /** Segundos que lleva la lápida más antigua; `null` = sin fecha (se trata como vieja). */
   segundos: number | null;
@@ -99,7 +101,7 @@ export function normalizarRespuestaLista(x: unknown): RespuestaLista | null {
   const pendientes = Array.isArray(x.eliminacionesPendientes)
     ? x.eliminacionesPendientes
         .filter((e): e is Record<string, unknown> => esObjeto(e) && esTexto(e.docId) && esTexto(e.nombre))
-        .map((e) => ({ docId: e.docId as string, nombre: e.nombre as string, segundos: esNumero(e.segundos) ? e.segundos : null }))
+        .map((e) => ({ docId: e.docId as string, clave: esTexto(e.clave) && e.clave !== "" ? e.clave : (e.nombre as string).toLowerCase(), nombre: e.nombre as string, segundos: esNumero(e.segundos) ? e.segundos : null }))
     : [];
   return {
     documentos,

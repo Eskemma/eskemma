@@ -62,7 +62,10 @@ describe("clasificar lo que contesta el servidor", () => {
   });
   it("los «no se hizo» que el servidor declara con código conocido NO son ambiguos", () => {
     expect(c(401, { error: "No autorizado" })).toEqual({ t: "fallo", codigo: "sesion", recargar: false });
-    expect(c(403, { error: "solo_duenio" })).toEqual({ t: "fallo", codigo: "permiso", recargar: true });
+    expect(c(403, { error: "No autorizado" })).toEqual({ t: "fallo", codigo: "permiso", recargar: true });
+    // C2: el 403 de «eliminar» para la persona co-consultora trae su código y su texto propio (H-V221: la co-consultora NO elimina).
+    expect(c(403, { error: "solo_duenio" })).toEqual({ t: "fallo", codigo: "solo_duenio", recargar: true });
+    expect(c(500, { error: "eliminacion_incompleta" })).toEqual({ t: "fallo", codigo: "eliminacion_incompleta", recargar: true });
     expect(c(404, { error: "Proyecto no encontrado" })).toEqual({ t: "fallo", codigo: "acceso", recargar: true });
     expect(c(404, { error: "documento_no_encontrado" })).toEqual({ t: "fallo", codigo: "documento_no_encontrado", recargar: true });
     expect(c(400, { error: "solicitud_invalida" })).toEqual({ t: "fallo", codigo: "solicitud_invalida", recargar: false });

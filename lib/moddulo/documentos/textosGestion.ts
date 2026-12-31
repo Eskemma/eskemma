@@ -23,7 +23,7 @@ export const TEXTOS_GESTION = {
   ya_en_lista: "Ese documento ya estaba en la lista.",
   ahora_actual: "Esta versión ahora es la actual.",
   ya_actual: "Esta versión ya es la actual.",
-  eliminado: "Eliminamos el documento y todas sus versiones. Solo queda constancia de su nombre.",
+  eliminado: "Eliminamos el documento y todas sus versiones. Solo queda constancia de que existió: su nombre, sus números de versión y la fecha.",
   eliminado_terminado: "Terminamos de eliminar el documento.",
 } as const;
 export type CodigoGestion = keyof typeof TEXTOS_GESTION;

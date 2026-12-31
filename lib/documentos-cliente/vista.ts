@@ -19,6 +19,8 @@ export interface VersionVista {
   numero: number;
   /** Botón que lleva esta versión (solo si quien mira puede gestionar): «quitar» una anterior de un nombre con actual, «restaurar» una quitada. */
   accion: "quitar" | "restaurar" | null;
+  /** «Poner como actual» (C2): en cada versión anterior y en cada quitada de un nombre con actual. */
+  poner: boolean;
   meta: string;
   estadoTexto: string;
   estado: "anterior" | "quitado";
@@ -37,8 +39,10 @@ export interface FilaVista {
   nombre: string;
   /** Nombre recortado para mensajes y nombres accesibles; el completo solo va en el `title`. */
   nombreCorto: string;
-  /** Interruptor «Usar» y botón «Quitar»: solo si quien mira puede gestionar. `usar` = valor actual. */
-  gestion: { usar: boolean } | null;
+  /** Interruptor «Usar» y botón «Quitar»: solo si quien mira puede gestionar. `usar` = valor actual; `eliminar`: botón «Eliminar definitivamente» (solo la persona dueña). */
+  gestion: { usar: boolean; eliminar: boolean } | null;
+  /** Versiones del nombre (la actual + las anteriores + las quitadas): lo que dice el diálogo de eliminar. */
+  totalVersiones: number;
   meta: string;
   estado: "listo" | "solo_imagen" | "no_usar";
   estadoTexto: string;
@@ -52,11 +56,18 @@ export interface QuitadoVista {
   nombreCorto: string;
   versionesTexto: string;
   versiones: VersionVista[];
+  /** «Eliminar definitivamente» (solo la persona dueña). */
+  eliminar: boolean;
+  totalVersiones: number;
 }
 export interface PendienteVista {
   clave: string;
+  docId: string;
+  nombreCorto: string;
   texto: string;
   enMarcha: boolean;
+  /** «Terminar de eliminar»: solo la persona dueña y solo cuando ya no puede ser una eliminación en marcha de otra pestaña. */
+  terminar: { nota: string } | null;
 }
 export interface AvisoCupoVista {
   clave: "lista_llena" | "total_cerca";
@@ -98,19 +109,21 @@ function metaDe(version: number, paginas: number | undefined, fecha: string, fmt
   return [T.version(version), ...(paginas !== undefined ? [T.pagina(paginas)] : []), fmt(fecha)].join(" · ");
 }
 function versionVista(v: VersionLista, fmt: (iso: string) => string, gestionar: boolean, conActual: boolean): VersionVista {
-  // «Poner como actual» llega en C2. Una versión «anterior» de un nombre SIN actual (grupo «Quitados») no tiene botón en C1.
+  // «Quitar» solo en una anterior de un nombre con actual; «Restaurar» en una quitada; «Poner como actual» (C2) en cada anterior y en cada quitada de un nombre con actual (en uno SIN actual, restaurar ya la deja como actual).
   const accion = !gestionar ? null : v.estado === "quitado" ? "restaurar" : conActual ? "quitar" : null;
-  return { clave: v.docId, docId: v.docId, numero: v.version, accion, meta: metaDe(v.version, v.paginas, v.fecha, fmt), estadoTexto: v.estadoTexto, estado: v.estado };
+  const poner = gestionar && (v.estado === "anterior" || (v.estado === "quitado" && conActual));
+  return { clave: v.docId, docId: v.docId, numero: v.version, accion, poner, meta: metaDe(v.version, v.paginas, v.fecha, fmt), estadoTexto: v.estadoTexto, estado: v.estado };
 }
 
-function filaVista(f: FilaVigente, abiertas: string[], fmt: (iso: string) => string, nom: (n: string) => string, gestionar: boolean): FilaVista {
+function filaVista(f: FilaVigente, abiertas: string[], fmt: (iso: string) => string, nom: (n: string) => string, gestionar: boolean, eliminar: boolean): FilaVista {
   const n = f.versiones.length;
   return {
     clave: f.clave,
     docId: f.docId,
     nombre: f.nombre,
     nombreCorto: nom(f.nombre),
-    gestion: gestionar ? { usar: f.usar } : null,
+    gestion: gestionar ? { usar: f.usar, eliminar } : null,
+    totalVersiones: 1 + n,
     meta: metaDe(f.version, f.paginas, f.fecha, fmt),
     estado: !f.usar ? "no_usar" : f.estado,
     estadoTexto: f.estadoTexto,
@@ -122,7 +135,7 @@ function filaVista(f: FilaVigente, abiertas: string[], fmt: (iso: string) => str
         : { abierto: abiertas.includes(f.clave), etiqueta: n === 1 ? T.versionesUna : T.versionesVarias(n), etiquetaAccesible: T.versionesDe(nom(f.nombre)), items: f.versiones.map((v) => versionVista(v, fmt, gestionar, true)) },
   };
 }
-const quitadoVista = (q: FilaQuitada, fmt: (iso: string) => string, nom: (n: string) => string, gestionar: boolean): QuitadoVista => ({ clave: q.clave, nombre: q.nombre, nombreCorto: nom(q.nombre), versionesTexto: T.quitadosVersiones(q.versiones.length), versiones: q.versiones.map((v) => versionVista(v, fmt, gestionar, false)) });
+const quitadoVista = (q: FilaQuitada, fmt: (iso: string) => string, nom: (n: string) => string, gestionar: boolean, eliminar: boolean): QuitadoVista => ({ clave: q.clave, nombre: q.nombre, nombreCorto: nom(q.nombre), versionesTexto: T.quitadosVersiones(q.versiones.length), versiones: q.versiones.map((v) => versionVista(v, fmt, gestionar, false)), eliminar: gestionar && eliminar, totalVersiones: q.versiones.length });
 
 function avisosDeCupo(r: RespuestaLista): AvisoCupoVista[] {
   const salida: AvisoCupoVista[] = [];
@@ -161,11 +174,12 @@ export function vistaDeLista(s: EstadoDocumentos, o: OpcionesVista = {}): VistaP
     avisosCupo: avisosDeCupo(r),
     pendientes: r.eliminacionesPendientes.map((p) => {
       const enMarcha = p.segundos !== null && p.segundos < umbral;
-      return { clave: p.docId, texto: enMarcha ? T.seEstaEliminando(p.nombre) : T.quedoAMedias(p.nombre), enMarcha };
+      const nombreCorto = nom(p.nombre);
+      return { clave: p.clave, docId: p.docId, nombreCorto, texto: enMarcha ? T.seEstaEliminando(nombreCorto) : T.quedoAMedias(nombreCorto), enMarcha, terminar: !enMarcha && permisos.eliminar ? { nota: T.terminarNota } : null };
     }),
     avisoNoUsar: r.aviso && r.documentos.some((d) => !d.usar) ? r.aviso : null,
     vacia: r.documentos.length === 0 && r.quitados.length === 0 ? T.vacia : null,
-    filas: r.documentos.map((d) => filaVista(d, s.versionesAbiertas, fmt, nom, permisos.gestionar)),
-    quitados: r.quitados.length === 0 ? null : { titulo: T.quitadosTitulo(r.quitados.length), abierto: s.quitadosAbiertos, cantidad: r.quitados.length, items: r.quitados.map((q) => quitadoVista(q, fmt, nom, permisos.gestionar)) },
+    filas: r.documentos.map((d) => filaVista(d, s.versionesAbiertas, fmt, nom, permisos.gestionar, permisos.eliminar)),
+    quitados: r.quitados.length === 0 ? null : { titulo: T.quitadosTitulo(r.quitados.length), abierto: s.quitadosAbiertos, cantidad: r.quitados.length, items: r.quitados.map((q) => quitadoVista(q, fmt, nom, permisos.gestionar, permisos.eliminar)) },
   };
 }

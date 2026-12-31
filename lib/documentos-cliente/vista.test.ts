@@ -48,10 +48,10 @@ describe("por rol (los permisos vienen del servidor; la pantalla solo oculta)", 
     expect(lista(respuestaDeEjemplo({ permisos: COCONSULTOR })).soloVer).toBeNull();
     expect(lista(respuestaDeEjemplo({ permisos: ANALISTA })).soloVer).toBe("Puedes ver los documentos, pero no modificarlos.");
   });
-  it("las eliminaciones pendientes solo existen si el servidor las trae (la dueña); C1 agrega usar/quitar/restaurar pero NINGUNA vista lleva todavía eliminar, poner como actual ni subir", () => {
+  it("las eliminaciones pendientes solo existen si el servidor las trae (la dueña); la vista de lista no lleva `subir` ni `permisos` (C2 agrega `eliminar` y `poner` a las versiones)", () => {
     const v = lista(respuestaDeEjemplo({ permisos: DUENA, documentos: [doc(1, { versiones: [{ docId: "d_x", version: 1, fecha: "2026-12-01T00:00:00Z", estado: "anterior", estadoTexto: "Versión anterior" }] })] }));
     const claves = (x: unknown): string[] => (x && typeof x === "object" ? Object.entries(x as object).flatMap(([k, val]) => [k, ...claves(val)]) : []);
-    expect(claves(v).filter((k) => /eliminar|poner|vigente|subir|permiso/i.test(k))).toEqual([]);
+    expect(claves(v).filter((k) => /subir|permiso/i.test(k))).toEqual([]);
   });
   it("sin permisos en la respuesta (servidor anterior), se trata como analista: solo ver", () => {
     const { permisos: _p, ...sinPermisos } = respuestaDeEjemplo();
@@ -120,7 +120,7 @@ describe("contadores, ⓘ de H-V191 y cupo", () => {
     expect(lista(respuestaDeEjemplo({ resumen: { visibles: 40, total: 50 } })).avisosCupo).toEqual([{ clave: "lista_llena", texto: "Ya tienes 40 documentos en la lista. Para subir otro, quita alguno que ya no necesites." }]);
     const t = lista(respuestaDeEjemplo({ resumen: { visibles: 10, total: 108 } })).avisosCupo;
     expect(t).toHaveLength(1);
-    expect(t[0].texto).toBe("Este proyecto guarda 108 de 120 documentos (cuentan también las versiones anteriores y los quitados). Quitar no libera espacio; para liberarlo, la persona dueña tiene que eliminar definitivamente alguno de los quitados.");
+    expect(t[0].texto).toBe("Este proyecto guarda 108 de 120 documentos (cuentan también las versiones anteriores y los quitados). Quitar no libera espacio. Para liberarlo, la persona dueña debe eliminar definitivamente alguno de los documentos quitados.");
     expect(lista(respuestaDeEjemplo({ resumen: { visibles: 40, total: 120 } })).avisosCupo.map((a) => a.clave)).toEqual(["lista_llena", "total_cerca"]);
   });
   it("el umbral sale del tope que manda el servidor (no de un 120 escrito en la pantalla)", () => {
@@ -128,12 +128,12 @@ describe("contadores, ⓘ de H-V191 y cupo", () => {
   });
 });
 
-describe("eliminaciones pendientes (solo informativas en el corte A)", () => {
-  const pend = (segundos: number | null) => respuestaDeEjemplo({ eliminacionesPendientes: [{ docId: "d_p", nombre: "Plan.pdf", segundos }] });
+describe("eliminaciones pendientes (C2: «Terminar de eliminar» solo la dueña y solo pasado el umbral)", () => {
+  const pend = (segundos: number | null) => respuestaDeEjemplo({ eliminacionesPendientes: [{ docId: "d_p", clave: "plan.pdf", nombre: "Plan.pdf", segundos }] });
   it("antes del umbral (120 s) dice «Se está eliminando…» (puede ser otra pestaña o persona); pasado el umbral, «Quedó a medias…»; sin fecha cuenta como vieja", () => {
-    expect(lista(pend(5)).pendientes).toEqual([{ clave: "d_p", texto: "Se está eliminando «Plan.pdf»…", enMarcha: true }]);
+    expect(lista(pend(5)).pendientes).toEqual([{ clave: "plan.pdf", docId: "d_p", nombreCorto: "Plan.pdf", texto: "Se está eliminando «Plan.pdf»…", enMarcha: true, terminar: null }]);
     expect(lista(pend(119)).pendientes[0].enMarcha).toBe(true);
-    expect(lista(pend(120)).pendientes[0]).toMatchObject({ enMarcha: false, texto: "Quedó a medias la eliminación de «Plan.pdf». Todavía no se puede terminar desde esta pantalla." });
+    expect(lista(pend(120)).pendientes[0]).toMatchObject({ enMarcha: false, texto: "Quedó a medias la eliminación de «Plan.pdf». Ya no aparece en la lista, pero no se terminó de borrar.", terminar: { nota: "Terminar de eliminar no se puede deshacer." } });
     expect(lista(pend(null)).pendientes[0].enMarcha).toBe(false);
     expect(lista(pend(30), {}, 10).pendientes[0].enMarcha).toBe(false);
   });

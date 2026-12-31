@@ -184,17 +184,17 @@ export async function listarDocumentos(p: { proyectoId: string; uid: string }, d
 }
 
 /**
- * Una entrada por NOMBRE con lápidas: `docId` de una de ellas (basta para repetir «eliminar»; el servidor actúa sobre todas las versiones del nombre), el nombre para mostrar y los SEGUNDOS que lleva la más
+ * Una entrada por NOMBRE con lápidas: `clave` (el nombre-clave, C2: la pantalla bloquea y busca por ella), `docId` de una de ellas (basta para repetir «eliminar»; el servidor actúa sobre todas las versiones del nombre), el nombre para mostrar y los SEGUNDOS que lleva la más
  * antigua (una lápida reciente puede ser una eliminación EN MARCHA de otra pestaña o persona, no una caída). `segundos: null` = la lápida no trae fecha (dato incompleto): la pantalla la trata como vieja.
  */
-export function pendientesDeEliminar(todos: ReadonlyArray<Doc>, ahoraMs: number): Array<{ docId: string; nombre: string; segundos: number | null }> {
+export function pendientesDeEliminar(todos: ReadonlyArray<Doc>, ahoraMs: number): Array<{ docId: string; clave: string; nombre: string; segundos: number | null }> {
   const porNombre = new Map<string, Doc[]>();
   for (const x of todos) if ((x.estado as string) === ESTADO_ELIMINANDO) porNombre.set(x.nombreClave, [...(porNombre.get(x.nombreClave) ?? []), x]);
-  const salida: Array<{ docId: string; nombre: string; segundos: number | null }> = [];
-  for (const grupo of porNombre.values()) {
+  const salida: Array<{ docId: string; clave: string; nombre: string; segundos: number | null }> = [];
+  for (const [clave, grupo] of porNombre) {
     const ordenado = [...grupo].sort((a, b) => a.docId.localeCompare(b.docId));
     const fechas = grupo.map((x) => x.eliminandoEnMs).filter((m): m is number => typeof m === "number" && Number.isFinite(m));
-    salida.push({ docId: ordenado[0].docId, nombre: ordenado[0].nombre, segundos: fechas.length === grupo.length ? Math.max(0, Math.floor((ahoraMs - Math.min(...fechas)) / 1000)) : null });
+    salida.push({ docId: ordenado[0].docId, clave, nombre: ordenado[0].nombre, segundos: fechas.length === grupo.length ? Math.max(0, Math.floor((ahoraMs - Math.min(...fechas)) / 1000)) : null });
   }
   return salida.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }

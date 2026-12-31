@@ -97,7 +97,7 @@ describe("seguridad y alcance del corte A", () => {
     expect(sinComentarios(leer(HOOK))).toMatch(/fetch\(`\/api\/moddulo\/projects\/\$\{[^}]+\}\/documentos`/);
     expect(todo).not.toMatch(/method:\s*["']?(POST|PUT|PATCH|DELETE)/i);
     expect(todo).not.toMatch(/uploadMedia|getDownloadURL|uploadBytes|firebase\/storage|solicitar-subida|\/registrar/);
-    expect(todo).not.toMatch(/accion:\s*["'](poner_vigente|eliminar)/);
+    expect(todo).not.toMatch(/confirmar:\s*true/); // la confirmación de «eliminar» solo la manda el adaptador de operaciones, nunca la lista ni su hook
     expect(todo).not.toMatch(/from "@\/lib\/moddulo\/documentos\//);
   });
   it("la capa genérica no importa React, Firebase, next ni nada de Moddulo", () => {

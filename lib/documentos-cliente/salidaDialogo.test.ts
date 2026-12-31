@@ -74,7 +74,8 @@ describe("diálogo propio: ya no hay window.confirm/alert/prompt en la pantalla"
   });
   it("la página usa el diálogo para «Volver» y para los enlaces, con los tres textos", () => {
     const p = sinComentarios(leer(PAGINA));
-    expect(p).toMatch(/<DialogoSalida textos=\{\{ mensaje: TEXTOS_SUBIDA\.avisoSalida, seguir: TEXTOS_SUBIDA\.seguirSubiendo, salir: TEXTOS_SUBIDA\.salirYCancelar \}\}/);
+    expect(p).toMatch(/<DialogoSalida textos=\{textosSalida\}/);
+    expect(p).toMatch(/mensaje: TEXTOS_SUBIDA\.avisoSalida, seguir: TEXTOS_SUBIDA\.seguirSubiendo, salir: TEXTOS_SUBIDA\.salirYCancelar/); // con subidas manda el texto de las subidas (C2: con solo operaciones, el suyo)
     expect(p).toMatch(/aviso\.pedirSalir\(/);
   });
 });
@@ -106,8 +107,9 @@ describe("botones de la lista y «Qué cuenta en el total»", () => {
     const panel = sinComentarios(leer("app/moddulo/components/estilosPanel.ts"));
     expect(panel).not.toMatch(/BOTON_44/);
   });
-  it("el botón de «Qué cuenta en el total» se alinea a la izquierda en ancho angosto (-ml-3) sin quitarle el área de toque", () => {
-    expect(l).toMatch(/aria-controls=\{idInfo\} className=\{`\$\{BOTON_44\} -ml-3 gap-2 border-transparent sm:ml-0`\}/);
+  it("el botón de «Qué cuenta en el total» queda alineado al MISMO borde izquierdo que los contadores de arriba (A2: sin margen negativo) y conserva su área de toque", () => {
+    expect(l).toMatch(/aria-controls=\{idInfo\} className=\{`\$\{BOTON_44\} gap-2 border-transparent`\}/);
+    expect(l).not.toMatch(/-ml-3/);
   });
 });
 

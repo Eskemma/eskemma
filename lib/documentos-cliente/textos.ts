@@ -14,7 +14,7 @@ export const TEXTOS_PANTALLA = {
   vacia: "Todavía no hay documentos en este proyecto.",
   listaLlena: (max: number) => `Ya tienes ${max} documentos en la lista. Para subir otro, quita alguno que ya no necesites.`,
   totalCerca: (n: number, max: number) =>
-    `Este proyecto guarda ${n} de ${max} documentos (cuentan también las versiones anteriores y los quitados). Quitar no libera espacio; para liberarlo, la persona dueña tiene que eliminar definitivamente alguno de los quitados.`,
+    `Este proyecto guarda ${n} de ${max} documentos (cuentan también las versiones anteriores y los quitados). Quitar no libera espacio. Para liberarlo, la persona dueña debe eliminar definitivamente alguno de los documentos quitados.`,
   /** Para quien NO puede quitar documentos (p. ej. analista): solo dice que está llena. */
   listaLlenaNeutra: (max: number) => `La lista está llena: tiene ${max} de ${max} documentos.`,
   contadorLista: (n: number, max: number) => `Documentos en la lista: ${n} de ${max}`,
@@ -23,7 +23,9 @@ export const TEXTOS_PANTALLA = {
   infoTotal: "El total cuenta también las versiones anteriores y los documentos quitados. Quitar no libera espacio: solo eliminar definitivamente lo libera (lo puede hacer la persona dueña).",
   notaEscaneo: "Es un escaneo (imágenes de páginas, sin texto). Se guardó, pero todavía no se puede leer.",
   seEstaEliminando: (nombre: string) => `Se está eliminando «${nombre}»…`,
-  quedoAMedias: (nombre: string) => `Quedó a medias la eliminación de «${nombre}». Todavía no se puede terminar desde esta pantalla.`,
+  quedoAMedias: (nombre: string) => `Quedó a medias la eliminación de «${nombre}». Ya no aparece en la lista, pero no se terminó de borrar.`,
+  /** Junto al botón «Terminar de eliminar» (la persona ya confirmó eliminar y no hay diálogo nuevo: la frase va en la propia fila). */
+  terminarNota: "Terminar de eliminar no se puede deshacer.",
   reintentar: "Reintentar",
   versionesUna: "1 versión anterior",
   versionesVarias: (n: number) => `${n} versiones anteriores`,

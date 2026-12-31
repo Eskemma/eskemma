@@ -8,7 +8,7 @@ export const adaptadorOperacionesModdulo = (projectId: string): AdaptadorOperaci
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(peticion.accion === "usar" ? { accion: "usar", usar: peticion.usar } : { accion: peticion.accion }),
+      body: JSON.stringify(peticion.accion === "usar" ? { accion: "usar", usar: peticion.usar } : peticion.accion === "eliminar" ? { accion: "eliminar", confirmar: true } : { accion: peticion.accion }),
       signal: senal,
     });
     let cuerpo: unknown = null;

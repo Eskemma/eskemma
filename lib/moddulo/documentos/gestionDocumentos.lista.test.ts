@@ -74,7 +74,7 @@ describe("eliminaciones pendientes (solo la persona dueña)", () => {
       { n: 3, nombre: "Otro", estado: "vigente" },
     ]);
     const b = await lista();
-    expect(b.eliminacionesPendientes).toEqual([{ docId: id(1), nombre: "Informe", segundos: 300 }]);
+    expect(b.eliminacionesPendientes).toEqual([{ docId: id(1), clave: "informe", nombre: "Informe", segundos: 300 }]); // C2: `clave` aditiva
     expect(b.documentos.map((d: any) => d.nombre)).toEqual(["Otro"]);
     expect(b.quitados).toEqual([]);
     expect(b.resumen).toEqual({ visibles: 1, total: 1 });

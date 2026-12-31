@@ -27,10 +27,10 @@ describe("normalizarRespuestaLista", () => {
     const r = normalizarRespuestaLista({
       ...respuestaDeEjemplo(),
       documentos: [{ ...respuestaDeEjemplo().documentos[0], avisos: [{ texto: "ok" }, { texto: 3 }, null, "x", { codigo: "c" }] }],
-      eliminacionesPendientes: [{ docId: "d", nombre: "N", segundos: "9" }, { docId: 7, nombre: "N" }, { docId: "e", nombre: "M", segundos: 12 }],
+      eliminacionesPendientes: [{ docId: "d", nombre: "N", segundos: "9" }, { docId: 7, nombre: "N" }, { docId: "e", clave: "m", nombre: "M", segundos: 12 }],
     });
     expect(r?.documentos[0].avisos).toEqual([{ texto: "ok" }]);
-    expect(r?.eliminacionesPendientes).toEqual([{ docId: "d", nombre: "N", segundos: null }, { docId: "e", nombre: "M", segundos: 12 }]);
+    expect(r?.eliminacionesPendientes).toEqual([{ docId: "d", clave: "n", nombre: "N", segundos: null }, { docId: "e", clave: "m", nombre: "M", segundos: 12 }]); // un servidor sin `clave` cae al nombre en minúsculas
   });
   it("no copia campos desconocidos (nada de lo que traiga el cuerpo, como huellas, llega a la vista)", () => {
     const r = normalizarRespuestaLista({ ...respuestaDeEjemplo(), huella: "h", documentos: [{ ...respuestaDeEjemplo().documentos[0], huella: "h", ruta: "moddulo/x" }] });

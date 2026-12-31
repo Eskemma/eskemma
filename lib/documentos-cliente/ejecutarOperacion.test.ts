@@ -38,9 +38,9 @@ describe("éxito (el servidor lo confirmó): una recarga y el texto aprobado", (
     const ya = await correr(R(200, { ok: true, ya: true }), { accion: "quitar" }, L()).promesa;
     expect(ya).toMatchObject({ texto: "«Informe.pdf» ya estaba quitado.", deshacer: null });
   });
-  it("restaurar: como actual; como anterior usa el texto del servidor (que nombra «Poner como actual»); ya estaba", async () => {
+  it("restaurar: como actual; como anterior usa el texto PROPIO con el nombre (A4; nombra «Poner como actual»); ya estaba", async () => {
     expect((await correr(R(200, { ok: true, estado: "vigente" }), { accion: "restaurar" }, L(), { origen: "quitados" }).promesa)).toMatchObject({ texto: "Restauramos «Informe.pdf».", foco: { tipo: "nombre", clave: "informe.pdf" } });
-    expect((await correr(R(200, { ok: true, estado: "anterior" }), { accion: "restaurar" }, L()).promesa).texto).toBe("Restauramos esta versión…");
+    expect((await correr(R(200, { ok: true, estado: "anterior" }), { accion: "restaurar" }, L()).promesa).texto).toBe("Restauramos esta versión de «Informe.pdf», pero ya hay una más reciente como actual. Si quieres que esta sea la actual, usa «Poner como actual».");
     expect((await correr(R(200, { ok: true, ya: true }), { accion: "restaurar" }, L()).promesa).texto).toBe("«Informe.pdf» ya estaba en la lista.");
   });
 });
@@ -49,7 +49,7 @@ describe("fallos que el servidor declara (no son ambiguos)", () => {
   it("cada código dice su texto, el foco no se mueve y NO hay «Deshacer»", async () => {
     const casos: Array<[RespuestaOperacion, string, number]> = [
       [R(401, { error: "No autorizado" }), "Tu sesión expiró. Vuelve a iniciar sesión.", 0],
-      [R(403, { error: "solo_duenio" }), "No tienes permiso para hacer este cambio.", 1],
+      [R(403, { error: "No autorizado" }), "No tienes permiso para hacer este cambio.", 1],
       [R(404, { error: "Proyecto no encontrado" }), "Ya no tienes acceso a este proyecto.", 1],
       [R(404, { error: "documento_no_encontrado" }), "No pudimos confirmar el cambio. Revisa la lista antes de intentarlo de nuevo. Actualizamos la lista.", 1],
       [R(409, { error: "lista_llena" }), "La lista ya tiene 40 documentos.", 1],

@@ -5,19 +5,25 @@
 // otra app solo cambia el adaptador. Los nombres de archivo los pone la persona: se pintan SIEMPRE como texto (React los escapa; nunca HTML). Los botones de acción solo existen si llegan `ops` y la vista trae `gestion`/`accion` (solo quien puede gestionar).
 import { useEffect, useId, useRef } from "react";
 import ErrorCarga from "@/app/components/shared/ErrorCarga";
-import type { AccionDocumento, AvisoOperacion, Deshacer, DestinoFoco, OrigenOperacion } from "@/lib/documentos-cliente/operaciones";
-import type { FilaVista, QuitadoVista, VersionVista, VistaPantalla } from "@/lib/documentos-cliente/vista";
+import type { AccionDocumento, AvisoOperacion, Deshacer, DestinoFoco, OrigenOperacion, PedidoEliminar } from "@/lib/documentos-cliente/operaciones";
+import type { FilaVista, PendienteVista, QuitadoVista, VersionVista, VistaPantalla } from "@/lib/documentos-cliente/vista";
 import { TEXTOS_OPERACIONES as TO } from "@/lib/documentos-cliente/textosOperaciones";
 import { TEXTOS_PANTALLA } from "@/lib/documentos-cliente/textos";
+import DialogoConfirmar from "./DialogoConfirmar";
 import { BOTON_44, CAJA_AVISO, CAJA_ERROR, SECUNDARIO, TARJETA, TEXTO_PRINCIPAL } from "./estilos";
 
-/** Lo que la lista necesita para ofrecer las operaciones (C1). Sin esto la lista es de solo lectura. */
+/** Lo que la lista necesita para ofrecer las operaciones (C1; C2: «Poner como actual», «Eliminar definitivamente» y «Terminar de eliminar»). Sin esto la lista es de solo lectura. */
 export interface OperacionesUI {
   enCurso: Record<string, { accion: AccionDocumento; docId: string }>;
   aviso: AvisoOperacion | null;
   errores: Record<string, string>;
   foco: { destino: DestinoFoco; n: number } | null;
-  onOperar: (p: { accion: AccionDocumento; usar?: boolean; docId: string; clave: string; nombre: string; origen: OrigenOperacion }) => void;
+  /** Diálogo «Eliminar definitivamente» abierto (o `null`). */
+  confirmando: PedidoEliminar | null;
+  onOperar: (p: { accion: AccionDocumento; usar?: boolean; version?: number; docId: string; clave: string; nombre: string; origen: OrigenOperacion }) => void;
+  onPedirEliminar: (p: { docId: string; clave: string; nombre: string; versiones: number }) => void;
+  onConfirmarEliminar: () => void;
+  onCancelarEliminar: () => void;
   onDeshacer: (d: Deshacer) => void;
   onCerrarAviso: () => void;
 }
@@ -46,6 +52,8 @@ const ETIQUETA: Record<FilaVista["estado"], string> = {
 
 /** Un botón que NO usa `disabled`: con el nombre ocupado queda `aria-disabled` y no hace nada (ni clic, ni Enter, ni Espacio), pero el foco no se pierde. */
 const BLOQUEADO = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
+/** Acción que no se puede deshacer: mismo rojo ya medido de la serie (texto `red-eske-60` / `red-eske-10`). */
+const PELIGRO = "border-red-eske-60 text-red-eske-60 hover:bg-red-eske/10 dark:border-red-eske-10 dark:text-red-eske-10 dark:hover:bg-red-eske-10/10";
 
 function Versiones({ items, etiqueta, clave, nombreCorto, ops }: { items: VersionVista[]; etiqueta: string; clave: string; nombreCorto: string; ops?: OperacionesUI }) {
   const bloqueado = !!ops?.enCurso[clave];
@@ -59,6 +67,12 @@ function Versiones({ items, etiqueta, clave, nombreCorto, ops }: { items: Versio
             <button type="button" aria-disabled={bloqueado || undefined} onClick={() => { if (!bloqueado) ops.onOperar({ accion: v.accion === "restaurar" ? "restaurar" : "quitar", docId: v.docId, clave, nombre: nombreCorto, origen: "version" }); }}
               aria-label={v.accion === "restaurar" ? TO.restaurarVersionDe(nombreCorto, v.numero) : TO.quitarVersionDe(nombreCorto, v.numero)} className={`${BOTON_44} ${BLOQUEADO}`}>
               {bloqueado ? TO.guardando : v.accion === "restaurar" ? TO.restaurar : TO.quitar}
+            </button>
+          )}
+          {ops && v.poner && (
+            <button type="button" aria-disabled={bloqueado || undefined} onClick={() => { if (!bloqueado) ops.onOperar({ accion: "poner_vigente", version: v.numero, docId: v.docId, clave, nombre: nombreCorto, origen: "version" }); }}
+              aria-label={TO.ponerDe(nombreCorto, v.numero)} className={`${BOTON_44} ${BLOQUEADO}`}>
+              {bloqueado ? TO.guardando : TO.ponerComoActual}
             </button>
           )}
         </li>
@@ -98,6 +112,12 @@ function Fila({ f, onAlternar, ops }: { f: FilaVista; onAlternar: (clave: string
             onClick={() => { if (!bloqueado) ops.onOperar({ accion: "quitar", docId: f.docId, clave: f.clave, nombre: f.nombreCorto, origen: "fila" }); }} className={`${BOTON_44} ${BLOQUEADO}`}>
             {TO.quitar}
           </button>
+          {f.gestion.eliminar && (
+            <button type="button" aria-disabled={bloqueado || undefined} aria-label={TO.eliminarDe(f.nombreCorto)}
+              onClick={() => { if (!bloqueado) ops.onPedirEliminar({ docId: f.docId, clave: f.clave, nombre: f.nombreCorto, versiones: f.totalVersiones }); }} className={`${BOTON_44} ${BLOQUEADO} ${PELIGRO}`}>
+              {TO.eliminar}
+            </button>
+          )}
           {bloqueado && <span className="sr-only">{TO.guardandoCambio(f.nombreCorto)}</span>}
         </div>
       )}
@@ -124,9 +144,35 @@ function Quitado({ q, ops }: { q: QuitadoVista; ops?: OperacionesUI }) {
     <li aria-busy={!!ops?.enCurso[q.clave]} className={`${TARJETA} p-4`}>
       <p tabIndex={-1} data-nombre-clave={q.clave} title={q.nombre} className={`break-words font-semibold ${TEXTO_PRINCIPAL}`}>{q.nombre}</p>
       <p className={`text-sm ${SECUNDARIO}`}>{q.versionesTexto}</p>
+      {ops && q.eliminar && (
+        <div className="mt-2">
+          <button type="button" aria-disabled={!!ops.enCurso[q.clave] || undefined} aria-label={TO.eliminarDe(q.nombreCorto)}
+            onClick={() => { if (!ops.enCurso[q.clave]) ops.onPedirEliminar({ docId: q.versiones[0].docId, clave: q.clave, nombre: q.nombreCorto, versiones: q.totalVersiones }); }} className={`${BOTON_44} ${BLOQUEADO} ${PELIGRO}`}>
+            {TO.eliminar}
+          </button>
+        </div>
+      )}
       {error && <p role="alert" className={`${CAJA_ERROR} mt-2`}>{error}</p>}
       <Versiones items={q.versiones} etiqueta={TEXTOS_PANTALLA.versionesDe(q.nombreCorto)} clave={q.clave} nombreCorto={q.nombreCorto} ops={ops} />
     </li>
+  );
+}
+
+/** Una eliminación que está en marcha (sin botón) o quedó a medias (con «Terminar de eliminar», solo la persona dueña; sin diálogo: ya confirmó eliminar y el documento ya no está en la lista). */
+function Pendiente({ p, ops }: { p: PendienteVista; ops?: OperacionesUI }) {
+  const bloqueado = !!ops?.enCurso[p.clave];
+  const error = ops?.errores[p.clave];
+  if (!p.terminar || !ops) return <p role="status" className={CAJA_AVISO}>{p.texto}</p>;
+  return (
+    <div aria-busy={bloqueado} className={`${CAJA_AVISO} space-y-2`}>
+      <p data-nombre-clave={p.clave} tabIndex={-1} className="m-0">{p.texto}</p>
+      <p className="m-0">{p.terminar.nota}</p>
+      <button type="button" aria-disabled={bloqueado || undefined} aria-label={TO.terminarEliminarDe(p.nombreCorto)}
+        onClick={() => { if (!bloqueado) ops.onOperar({ accion: "eliminar", docId: p.docId, clave: p.clave, nombre: p.nombreCorto, origen: "pendiente" }); }} className={`${BOTON_44} ${BLOQUEADO} ${PELIGRO}`}>
+        {bloqueado ? TO.eliminando : TO.terminarEliminar}
+      </button>
+      {error && <p role="alert" className={`${CAJA_ERROR} m-0`}>{error}</p>}
+    </div>
   );
 }
 
@@ -163,16 +209,13 @@ export default function ListaDocumentos({ vista, ops, onAlternarVersiones, onAlt
       <div className="rounded-lg bg-blue-eske/10 px-4 py-3">
         <h2 id={idTitulo} ref={encabezado} tabIndex={-1} className="m-0 text-base font-medium text-bluegreen-eske dark:text-blue-eske-30">{vista.subtitulo}</h2>
       </div>
-      {/* UNA sola región viva para el resultado de las operaciones (y su «Deshacer»): siempre montada para que el lector de pantalla anuncie el cambio una sola vez; sin temporizador. Los errores van en la fila (role=alert). */}
+      {/* UNA sola región viva para el resultado de las operaciones: siempre montada y con SOLO el texto (los botones «Deshacer» y «Cerrar» van fuera de ella, al lado, para que el lector de pantalla no los lea como parte del aviso);
+          sin temporizador. Los errores van en la fila (role=alert). */}
       {ops && (
-        <div role="status" aria-live="polite" aria-atomic="true">
-          {ops.aviso && (
-            <div className={`${CAJA_AVISO} flex flex-wrap items-center gap-3`}>
-              <span>{ops.aviso.texto}</span>
-              {ops.aviso.deshacer && <button ref={botonDeshacer} type="button" onClick={() => ops.onDeshacer(ops.aviso!.deshacer!)} aria-label={TO.deshacerDe(ops.aviso.deshacer.nombre)} className={BOTON_44}>{TO.deshacer}</button>}
-              <button type="button" onClick={ops.onCerrarAviso} aria-label={TO.cerrarAviso} className={BOTON_44}>{TO.cerrar}</button>
-            </div>
-          )}
+        <div className={ops.aviso ? `${CAJA_AVISO} flex flex-wrap items-center gap-3` : undefined}>
+          <span role="status" aria-live="polite" aria-atomic="true">{ops.aviso?.texto}</span>
+          {ops.aviso?.deshacer && <button ref={botonDeshacer} type="button" onClick={() => ops.onDeshacer(ops.aviso!.deshacer!)} aria-label={TO.deshacerDe(ops.aviso.deshacer.nombre)} className={BOTON_44}>{TO.deshacer}</button>}
+          {ops.aviso && <button type="button" onClick={ops.onCerrarAviso} aria-label={TO.cerrarAviso} className={BOTON_44}>{TO.cerrar}</button>}
         </div>
       )}
       {vista.soloVer && <p role="status" className={CAJA_AVISO}>{vista.soloVer}</p>}
@@ -185,14 +228,14 @@ export default function ListaDocumentos({ vista, ops, onAlternarVersiones, onAlt
       <section aria-label="Contadores" className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <p className={`text-sm ${TEXTO_PRINCIPAL}`}>{vista.contadores.lista}</p>
         <p className={`text-sm ${TEXTO_PRINCIPAL}`}>{vista.contadores.total}</p>
-        <button type="button" onClick={onAlternarInfo} aria-expanded={vista.contadores.infoAbierta} aria-controls={idInfo} className={`${BOTON_44} -ml-3 gap-2 border-transparent sm:ml-0`}>
+        <button type="button" onClick={onAlternarInfo} aria-expanded={vista.contadores.infoAbierta} aria-controls={idInfo} className={`${BOTON_44} gap-2 border-transparent`}>
           <span aria-hidden="true">ⓘ</span>
           <span>{vista.contadores.infoBoton}</span>
         </button>
       </section>
       <p id={idInfo} hidden={!vista.contadores.infoAbierta} className={`text-sm ${SECUNDARIO}`}>{vista.contadores.infoTexto}</p>
       {vista.avisosCupo.map((a) => <p key={a.clave} role="status" className={CAJA_AVISO}>{a.texto}</p>)}
-      {vista.pendientes.map((p) => <p key={p.clave} role="status" className={CAJA_AVISO}>{p.texto}</p>)}
+      {vista.pendientes.map((p) => <Pendiente key={p.clave} p={p} ops={ops} />)}
       {vista.vacia && <p className={`${TARJETA} p-6 text-center text-sm ${SECUNDARIO}`}>{vista.vacia}</p>}
       {vista.filas.length > 0 && (
         <ul aria-label="Documentos" className="space-y-3">
@@ -212,6 +255,15 @@ export default function ListaDocumentos({ vista, ops, onAlternarVersiones, onAlt
             {vista.quitados.abierto && vista.quitados.items.map((q) => <Quitado key={q.clave} q={q} ops={ops} />)}
           </ul>
         </section>
+      )}
+      {ops?.confirmando && (
+        <DialogoConfirmar
+          textos={{ titulo: TO.dialogoTitulo, cuerpo: TO.dialogoCuerpo(ops.confirmando.nombre, ops.confirmando.versiones), confirmar: TO.eliminar, cancelar: TO.cancelar, enCurso: TO.eliminando }}
+          enCurso={!!ops.enCurso[ops.confirmando.clave]}
+          error={ops.confirmando.error}
+          onConfirmar={ops.onConfirmarEliminar}
+          onCancelar={ops.onCancelarEliminar}
+        />
       )}
     </section>
   );

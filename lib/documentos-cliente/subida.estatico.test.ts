@@ -42,8 +42,9 @@ describe("un solo adaptador con fetch de escritura y Storage", () => {
     expect(a).toMatch(/`\$\{base\}\/solicitar-subida`/);
     expect(a).toMatch(/`\$\{base\}\/registrar`/);
   });
-  it("sin «poner como actual» ni «eliminar» (son de C2); usar, quitar y restaurar entran en C1", () => {
-    for (const f of TODOS) expect(sinComentarios(leer(f)), f).not.toMatch(/accion:\s*["'](poner_vigente|eliminar)|confirmar:\s*true/);
+  it("la subida no manda operaciones sobre documentos (usar, quitar, restaurar, poner como actual ni eliminar): solo la lista y su adaptador de operaciones lo hacen", () => {
+    for (const f of NUEVOS_B) expect(sinComentarios(leer(f)), f).not.toMatch(/accion:\s*["'](usar|quitar|restaurar|poner_vigente|eliminar)|confirmar:\s*true/);
+    expect(sinComentarios(leer(HOOK_LISTA))).not.toMatch(/confirmar:\s*true/);
   });
   it("ningún archivo toca un modelo ni rutas que lo llamen", () => {
     for (const f of TODOS) expect(sinComentarios(leer(f)), f).not.toMatch(/anthropic|claude|generate-|\/api\/moddulo\/chat|autorizarIA|messages\.create/i);
@@ -158,7 +159,7 @@ describe("cola serial, cancelación al desmontar y recarga de la lista", () => {
 describe("aviso al salir y «Volver»", () => {
   it("la página avisa mientras haya trabajo (cerrar/recargar y enlaces internos) con el texto pedido", () => {
     const p = sinComentarios(leer(PAGINA));
-    expect(p).toMatch(/useAvisoSalida\(subida\.hayTrabajo, navegar\)/);
+    expect(p).toMatch(/useAvisoSalida\(subida\.hayTrabajo \|\| operaciones\.hayOperaciones, navegar\)/); // C2: cuenta también las operaciones
     expect(TEXTOS_SUBIDA.avisoSalida).toBe("Hay archivos subiéndose. Si sales ahora, se cancelan. ¿Quieres salir?");
     const a = sinComentarios(leer(AVISO));
     expect(a).toMatch(/addEventListener\("beforeunload"/);
